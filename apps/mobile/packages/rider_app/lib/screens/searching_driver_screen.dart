@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
+import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
 
 class SearchingDriverScreen extends ConsumerStatefulWidget {
@@ -55,6 +56,10 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
       }
     });
 
+    final themeMode = ref.watch(themeProvider);
+    final isDark = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && AppColors.isDark);
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
@@ -77,18 +82,22 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                         _buildPulseRing(1.0 * _pulseController.value),
                         _buildPulseRing(0.6 * _pulseController.value),
                         _buildPulseRing(0.2 * _pulseController.value),
-                        // Brand motorbike icon center node
+                        // Brand Logo center node (in place of motorcycle icon)
                         Container(
                           width: 88,
                           height: 88,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF0F172A) : AppColors.primary,
                             shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.5),
+                              width: 2,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.motorcycle,
-                            color: Colors.white,
-                            size: 38,
+                          child: Image.asset(
+                            isDark ? 'assets/Logo-Dark.png' : 'assets/Logo-Light.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                       ],

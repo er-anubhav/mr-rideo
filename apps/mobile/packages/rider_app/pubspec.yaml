@@ -29,6 +29,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo.jpeg
+    - assets/Logo-Dark.png
+    - assets/Logo-Light.png
 
 dev_dependencies:
   flutter_test:
