@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,8 +121,12 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
   MapLibreMapController? _mapCtrl;
 
   LatLng _center = const LatLng(26.8500, 80.9400);
-  String _resolvedAddress = 'Locating…';
+  String _resolvedAddress = '';
   bool _isResolving = false;
+  Timer? _geocodeDebounce;
+
+  // Last position we successfully geocoded (avoids redundant API calls)
+  LatLng? _lastGeocodedPos;
 
   String? _styleString;
   bool _loadingStyle = true;
@@ -151,40 +156,56 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _geocodeDebounce?.cancel();
+    super.dispose();
+  }
+
   // ── Reverse geocode via Ola Maps ─────────────────────────────────────────────
   Future<void> _reverseGeocode(LatLng pos) async {
-    setState(() => _isResolving = true);
+    // Skip if we already resolved this exact position
+    if (_lastGeocodedPos != null &&
+        (_lastGeocodedPos!.latitude - pos.latitude).abs() < 0.00001 &&
+        (_lastGeocodedPos!.longitude - pos.longitude).abs() < 0.00001) {
+      if (mounted) setState(() => _isResolving = false);
+      return;
+    }
     try {
       final url =
           'https://api.olamaps.io/places/v1/reverse-geocode'
           '?latlng=${pos.latitude},${pos.longitude}'
           '&api_key=$_olaMapsApiKey';
       final res =
-          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
+          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 3));
+      if (!mounted) return;
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final results = data['results'] as List?;
         if (results != null && results.isNotEmpty) {
-          final address = results[0]['formatted_address'] as String? ??
-              '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
-          if (mounted) setState(() => _resolvedAddress = address);
-          return;
+          final address = results[0]['formatted_address'] as String?;
+          if (address != null && address.isNotEmpty) {
+            _lastGeocodedPos = pos;
+            setState(() {
+              _resolvedAddress = address;
+              _isResolving = false;
+            });
+            return;
+          }
         }
       }
     } catch (_) {}
-    if (mounted) {
-      setState(() =>
-          _resolvedAddress =
-              '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}');
-    }
     if (mounted) setState(() => _isResolving = false);
   }
 
   void _onCameraMove(CameraPosition cam) {
+    _geocodeDebounce?.cancel(); // cancel any pending debounce
     setState(() {
       _center = cam.target;
       _isResolving = true;
-      _resolvedAddress = 'Locating…';
+      // Show coordinates immediately so user is never blocked
+      _resolvedAddress =
+          '${cam.target.latitude.toStringAsFixed(5)}, ${cam.target.longitude.toStringAsFixed(5)}';
     });
   }
 
@@ -193,7 +214,11 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
     final pos = _mapCtrl!.cameraPosition?.target;
     if (pos == null) return;
     setState(() => _center = pos);
-    _reverseGeocode(pos);
+    // Debounce: wait 500ms after user stops dragging before calling API
+    _geocodeDebounce?.cancel();
+    _geocodeDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) _reverseGeocode(pos);
+    });
   }
 
   void _confirmLocation() {
@@ -395,7 +420,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                             width: double.infinity,
                             height: 44,
                             child: ElevatedButton(
-                              onPressed: _isResolving ? null : _confirmLocation,
+                              onPressed: _confirmLocation,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
