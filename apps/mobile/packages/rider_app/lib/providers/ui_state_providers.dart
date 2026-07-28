@@ -1239,21 +1239,13 @@ class SupportTicketsNotifier extends StateNotifier<List<SupportTicket>> {
   }
 
   Future<void> raiseTicket(String category, String message) async {
-    final tempTicket = SupportTicket(
-      id: "TCK-${4821 + state.length}",
-      category: category,
-      message: message,
-      date: "Just now",
-      status: "Pending",
-    );
-    state = [tempTicket, ...state];
-
     try {
       await ApiClient().post('/support/ticket', {
         'category': category,
         'message': message,
       });
     } catch (_) {}
+    await fetchTickets();
   }
 }
 

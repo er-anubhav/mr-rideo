@@ -882,7 +882,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.only(top: 12.0, bottom: 8.0, left: 24.0, right: 24.0),
+          padding: const EdgeInsets.only(top: 10.0, bottom: 6.0, left: 20.0, right: 20.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -890,7 +890,7 @@ class ProfileScreen extends ConsumerWidget {
               // Pull Bar
               Center(
                 child: Container(
-                  width: 40,
+                  width: 36,
                   height: 4,
                   decoration: BoxDecoration(
                     color: AppColors.border,
@@ -898,27 +898,27 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Text(
                 "Change Profile Photo",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
+                  fontSize: 15,
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               // Preset list
               Text(
                 "Choose Preset Avatar",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
+                  fontSize: 11,
                   color: AppColors.textMuted,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               SizedBox(
-                height: 62,
+                height: 52,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: presets.length,
@@ -939,9 +939,9 @@ class ProfileScreen extends ConsumerWidget {
                         );
                       },
                       child: Padding(
-                        padding: const EdgeInsets.only(right: 12.0),
+                        padding: const EdgeInsets.only(right: 10.0),
                         child: CircleAvatar(
-                          radius: 26,
+                          radius: 22,
                           backgroundImage: _getAvatarImage(url),
                           child: ref.watch(userProfileProvider).avatarUrl == url
                               ? Container(
@@ -949,7 +949,7 @@ class ProfileScreen extends ConsumerWidget {
                                     color: Colors.black.withValues(alpha: 0.4),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.check, color: Colors.white, size: 20),
+                                  child: const Icon(Icons.check, color: Colors.white, size: 18),
                                 )
                               : null,
                         ),
@@ -958,27 +958,28 @@ class ProfileScreen extends ConsumerWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               // Action Buttons
               ListTile(
                 dense: true,
+                minVerticalPadding: 0,
                 contentPadding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
                 leading: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceCard,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(LucideIcons.image, color: AppColors.textPrimary, size: 16),
+                  child: Icon(LucideIcons.image, color: AppColors.textPrimary, size: 15),
                 ),
                 title: Text(
                   "Choose from Gallery",
-                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
+                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 13),
                 ),
                 onTap: () async {
                   Navigator.pop(sheetCtx);
-                  await Future.delayed(const Duration(milliseconds: 300));
+                  await Future.delayed(const Duration(milliseconds: 200));
                   if (context.mounted) {
                     _uploadPhoto(context, ref, "Gallery");
                   }
@@ -986,29 +987,29 @@ class ProfileScreen extends ConsumerWidget {
               ),
               ListTile(
                 dense: true,
+                minVerticalPadding: 0,
                 contentPadding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
                 leading: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceCard,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(LucideIcons.camera, color: AppColors.textPrimary, size: 16),
+                  child: Icon(LucideIcons.camera, color: AppColors.textPrimary, size: 15),
                 ),
                 title: Text(
                   "Take a Photo",
-                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
+                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 13),
                 ),
                 onTap: () async {
                   Navigator.pop(sheetCtx);
-                  await Future.delayed(const Duration(milliseconds: 300));
+                  await Future.delayed(const Duration(milliseconds: 200));
                   if (context.mounted) {
                     _uploadPhoto(context, ref, "Camera");
                   }
                 },
               ),
-
             ],
           ),
         ),
@@ -2062,12 +2063,22 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
             const SizedBox(height: 32),
             
             // Past Tickets List
-            Text(
-              "Your Support Tickets",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 16,
-                color: AppColors.textPrimary,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "Your Support Tickets",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(LucideIcons.refreshCw, size: 16, color: AppColors.textSecondary),
+                  onPressed: () => ref.read(supportTicketsProvider.notifier).fetchTickets(),
+                  tooltip: "Refresh tickets",
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             tickets.isEmpty
@@ -2087,51 +2098,102 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                     separatorBuilder: (context, index) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final ticket = tickets[index];
-                      final isPending = ticket.status == "Pending";
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        tileColor: AppColors.surfaceCard.withValues(alpha: 0.3),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        title: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              ticket.category,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isPending 
-                                  ? AppColors.primary.withValues(alpha: 0.15)
-                                  : AppColors.success.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                ticket.status,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11,
-                                  color: isPending ? AppColors.primary : AppColors.success,
-                                ),
-                              ),
-                            ),
-                          ],
+                      final isPending = ticket.status.toLowerCase() == "pending" || ticket.status.toLowerCase() == "open";
+
+                      final parts = ticket.message.split('--- [Admin Support Reply] ---');
+                      final userMsg = parts[0].trim();
+                      final adminReply = parts.length > 1 ? parts[1].trim() : null;
+
+                      return Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
                         ),
-                        subtitle: Column(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    ticket.category,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: isPending 
+                                      ? AppColors.primary.withValues(alpha: 0.15)
+                                      : AppColors.success.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    ticket.status,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: isPending ? AppColors.primary : AppColors.success,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
                             Text(
-                              ticket.message,
+                              userMsg,
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: AppColors.textSecondary,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            if (adminReply != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(LucideIcons.messageSquare, size: 14, color: AppColors.primary),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          "Admin Support Reply",
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      adminReply,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 13,
+                                        color: AppColors.textPrimary,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
                             Text(
                               "${ticket.id} • ${ticket.date}",
                               style: GoogleFonts.plusJakartaSans(
