@@ -396,51 +396,32 @@ export async function userApiRoutes(server: FastifyInstance) {
     try {
       const { cityId, tiers } = (request.body as any) || {};
       const targetCity = cityId || 'CITY_DELHI';
+
+      // Purge all legacy/duplicate rows for target city to ensure clean state
+      await (prisma as any).cityConfig.deleteMany({
+        where: { cityId: targetCity },
+      });
+
       if (Array.isArray(tiers)) {
         for (const tier of tiers) {
-          const typeStr = String(tier.vehicleType);
-          const typeLower = typeStr.toLowerCase();
-          const typeUpper = typeStr.toUpperCase();
-          const aliases = [typeStr, typeLower, typeUpper];
-          if (typeLower === 'cab' || typeLower === 'cab_economy') {
-            aliases.push('CAB_ECONOMY', 'CAB', 'cab');
-          } else if (typeLower === 'cab_xl' || typeLower === 'cab_premium') {
-            aliases.push('CAB_PREMIUM', 'CAB_XL', 'cab_xl');
-          }
+          const typeStr = String(tier.vehicleType).toUpperCase();
+          let stdType = typeStr;
+          if (typeStr.includes('AUTO')) stdType = 'AUTO';
+          else if (typeStr.includes('CAB_XL') || typeStr.includes('PREMIUM') || typeStr.includes('SUV')) stdType = 'CAB_XL';
+          else if (typeStr.includes('CAB') || typeStr.includes('ECONOMY') || typeStr.includes('SEDAN')) stdType = 'CAB';
+          else stdType = 'BIKE';
 
-          const existingList: any[] = await (prisma as any).cityConfig.findMany({
-            where: {
+          await (prisma as any).cityConfig.create({
+            data: {
               cityId: targetCity,
-              vehicleType: { in: aliases },
+              vehicleType: stdType,
+              baseFare: Number(tier.baseFare),
+              perKmRate: Number(tier.perKmRate),
+              perMinRate: Number(tier.perMinuteRate || tier.perMinRate),
+              minimumFare: Number(tier.minimumFare),
+              isActive: true,
             },
           });
-
-          if (existingList.length > 0) {
-            for (const existing of existingList) {
-              await (prisma as any).cityConfig.update({
-                where: { id: existing.id },
-                data: {
-                  baseFare: Number(tier.baseFare),
-                  perKmRate: Number(tier.perKmRate),
-                  perMinRate: Number(tier.perMinuteRate || tier.perMinRate),
-                  minimumFare: Number(tier.minimumFare),
-                  isActive: true,
-                },
-              });
-            }
-          } else {
-            await (prisma as any).cityConfig.create({
-              data: {
-                cityId: targetCity,
-                vehicleType: typeLower,
-                baseFare: Number(tier.baseFare),
-                perKmRate: Number(tier.perKmRate),
-                perMinRate: Number(tier.perMinuteRate || tier.perMinRate),
-                minimumFare: Number(tier.minimumFare),
-                isActive: true,
-              },
-            });
-          }
         }
       }
       return reply.code(200).send({ status: 'success', cityId: targetCity, message: 'Pricing matrix updated successfully in PostgreSQL' });
