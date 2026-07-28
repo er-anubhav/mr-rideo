@@ -115,9 +115,9 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
     try {
       const apiKey = '6ZPQI6AaSeXkgvIhqIQaxyEfscr8oXvgRTEpwPYj';
       
-      // Target area: Bias results around current location (or Lucknow center) with a 50km radius (covers Lucknow & Kanpur region)
-      const double defaultLat = 26.8500;
-      const double defaultLng = 80.9400;
+      // Target area: Bias results around Delhi NCR center
+      const double defaultLat = 28.6139;
+      const double defaultLng = 77.2090;
       final currentLoc = ref.read(currentLocationProvider);
       final lat = currentLoc.value?.latitude ?? defaultLat;
       final lng = currentLoc.value?.longitude ?? defaultLng;
@@ -125,7 +125,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
       final url = 'https://api.olamaps.io/places/v1/autocomplete'
           '?input=${Uri.encodeComponent(query)}'
           '&location=$lat,$lng'
-          '&radius=50000'
+          '&radius=60000'
           '&api_key=$apiKey';
       final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
 
@@ -135,10 +135,15 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
         if (predictions != null) {
           final fetched = predictions
               .map((p) => OlaPrediction.fromJson(p as Map<String, dynamic>))
-              // Client-side strict filter: restrict to specific cities/region (Lucknow, Kanpur, Uttar Pradesh)
-              .where((p) => p.description.toLowerCase().contains("lucknow") ||
-                            p.description.toLowerCase().contains("kanpur") ||
-                            p.description.toLowerCase().contains("uttar pradesh"))
+              // Restrict to Delhi, Noida, Ghaziabad region
+              .where((p) {
+                final d = p.description.toLowerCase();
+                return d.contains('delhi') ||
+                       d.contains('noida') ||
+                       d.contains('ghaziabad') ||
+                       d.contains('new delhi') ||
+                       d.contains('delhi ncr');
+              })
               .toList();
           setState(() {
             _suggestions = fetched;
@@ -321,11 +326,15 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                               fillColor: AppColors.surface,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide.none,
+                                borderSide: BorderSide(color: AppColors.border, width: 1),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide.none,
+                                borderSide: BorderSide(color: AppColors.border, width: 1),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide(color: AppColors.primary, width: 1.5),
                               ),
                             ),
                           ),
@@ -558,7 +567,8 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
           // Choose on Map Button
           SecondaryButton(
             text: "Choose on Map",
-            icon: const Icon(LucideIcons.map, size: 18, color: AppColors.primary),
+            height: 36,
+            icon: const Icon(LucideIcons.map, size: 16, color: AppColors.primary),
             onPressed: () => _showChooseOnMapSheet(context),
           ),
         ],
