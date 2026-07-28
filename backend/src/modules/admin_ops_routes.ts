@@ -95,6 +95,12 @@ export async function adminOpsRoutes(server: FastifyInstance) {
               }
 
               const dbUser = dbUserMap.get(dId);
+              if (dbUser && dbUser.role !== 'DRIVER') {
+                await redisClient.del(`driver:data:${dId}`).catch(() => {});
+                await redisClient.zrem('drivers:geo', dId).catch(() => {});
+                continue;
+              }
+
               const dbProfile = dbUser?.driverProfile;
 
               driversMap.set(dId, {
@@ -129,6 +135,7 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         });
 
         for (const prof of approvedProfiles) {
+          if (prof.driver?.role !== 'DRIVER') continue;
           if (!driversMap.has(prof.driverId)) {
             const hasSocket = memoryStore.getSocket(prof.driverId) ? true : false;
             if (hasSocket) {
