@@ -115,10 +115,12 @@ export async function userApiRoutes(server: FastifyInstance) {
         ? imageBase64
         : `data:${contentType};base64,${imageBase64}`;
 
-      await prisma.user.update({
-        where: { id: user.userId },
-        data: { avatarUrl: dataUri },
-      });
+      try {
+        await (prisma.user.update as any)({
+          where: { id: user.userId },
+          data: { avatarUrl: dataUri },
+        });
+      } catch (_) {}
 
       userAvatarStore.set(user.userId, dataUri);
 

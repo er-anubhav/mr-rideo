@@ -95,9 +95,14 @@ export class AuthService {
       user = await prisma.user.create({
         data: {
           phone,
-          name: role === 'DRIVER' ? 'Test Driver' : 'Test Rider',
+          name: role === 'DRIVER' ? 'Driver User' : 'Rider User',
           role: role,
         },
+      });
+    } else if (role && (role === 'RIDER' || role === 'DRIVER')) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { role },
       });
     }
 

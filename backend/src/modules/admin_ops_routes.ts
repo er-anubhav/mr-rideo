@@ -547,7 +547,7 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         }
       }
 
-      return reply.code(200).send({ status: 'success', message: 'User/Driver activated successfully', user });
+        return reply.code(200).send({ status: 'success', message: 'User/Driver activated successfully', user });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/:userId/activate');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
@@ -568,19 +568,139 @@ export async function adminOpsRoutes(server: FastifyInstance) {
       if (user.role === 'DRIVER') {
         await prisma.driverProfile.updateMany({
           where: { driverId: userId },
-          data: { kycStatus: 'SUSPENDED' },
+          data: { kycStatus: 'REJECTED' },
         });
 
+        // Also update Redis driver data hash if present
         const driverKey = `driver:data:${userId}`;
-        await redisClient.hset(driverKey, 'status', 'OFFLINE');
-        try {
+        const existingData = await redisClient.hgetall(driverKey);
+        if (existingData && Object.keys(existingData).length > 0) {
+          await redisClient.hset(driverKey, 'status', 'OFFLINE');
           await redisClient.zrem('drivers:geo', userId);
-        } catch (_) {}
+        }
       }
 
       return reply.code(200).send({ status: 'success', message: 'User/Driver suspended successfully', user });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/:userId/suspend');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 8b. POST /api/admin/users/:userId/role - Change user role between RIDER and DRIVER
+  server.post('/api/admin/users/:userId/role', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { userId } = request.params as { userId: string };
+      const { role } = (request.body as any) || {};
+
+      if (!role || (role !== 'RIDER' && role !== 'DRIVER' && role !== 'ADMIN')) {
+        return reply.code(400).send({ error: 'Valid role (RIDER, DRIVER, ADMIN) is required' });
+      }
+
+      const updatedUser = await prisma.user.update({
+        where: { id: userId },
+        data: { role },
+      });
+
+      if (role === 'DRIVER') {
+        await prisma.driverProfile.upsert({
+          where: { driverId: userId },
+          update: { kycStatus: 'APPROVED' },
+          create: {
+            driverId: userId,
+            vehicleType: 'Bike',
+            licencePlate: 'DL01ROLE',
+            kycStatus: 'APPROVED',
+          },
+        });
+      }
+
+      return reply.code(200).send({ status: 'success', message: `User role updated to ${role}`, user: updatedUser });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/users/:userId/role');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 8c. DELETE /api/admin/users/:userId - Delete single user
+  server.delete('/api/admin/users/:userId', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { userId } = request.params as { userId: string };
+
+      await prisma.driverProfile.deleteMany({ where: { driverId: userId } });
+      await prisma.supportTicket.deleteMany({ where: { userId } });
+      await prisma.user.delete({ where: { id: userId } });
+
+      return reply.code(200).send({ status: 'success', message: 'User deleted successfully' });
+    } catch (err: any) {
+      logger.error(err, 'Error in DELETE /api/admin/users/:userId');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 8d. POST /api/admin/users/bulk-delete - Delete multiple users
+  server.post('/api/admin/users/bulk-delete', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { userIds } = (request.body as any) || {};
+
+      if (!Array.isArray(userIds) || userIds.length === 0) {
+        return reply.code(400).send({ error: 'userIds array is required' });
+      }
+
+      await prisma.driverProfile.deleteMany({ where: { driverId: { in: userIds } } });
+      await prisma.supportTicket.deleteMany({ where: { userId: { in: userIds } } });
+      const result = await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+
+      return reply.code(200).send({ status: 'success', message: `${result.count} users deleted successfully` });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/users/bulk-delete');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 8e. POST /api/admin/users/bulk-activate - Bulk activate users
+  server.post('/api/admin/users/bulk-activate', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { userIds } = (request.body as any) || {};
+
+      if (!Array.isArray(userIds) || userIds.length === 0) {
+        return reply.code(400).send({ error: 'userIds array is required' });
+      }
+
+      const result = await prisma.user.updateMany({
+        where: { id: { in: userIds } },
+        data: { status: 'ACTIVE' },
+      });
+
+      return reply.code(200).send({ status: 'success', message: `${result.count} users activated successfully` });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/users/bulk-activate');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 8f. POST /api/admin/users/bulk-suspend - Bulk suspend users
+  server.post('/api/admin/users/bulk-suspend', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { userIds } = (request.body as any) || {};
+
+      if (!Array.isArray(userIds) || userIds.length === 0) {
+        return reply.code(400).send({ error: 'userIds array is required' });
+      }
+
+      const result = await prisma.user.updateMany({
+        where: { id: { in: userIds } },
+        data: { status: 'SUSPENDED' },
+      });
+
+      return reply.code(200).send({ status: 'success', message: `${result.count} users suspended successfully` });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/users/bulk-suspend');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });
