@@ -176,7 +176,7 @@ class RiderShellScaffold extends ConsumerWidget {
                 duration: const Duration(milliseconds: 250),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: isSelected ? FontWeight.w300 : FontWeight.w400,
                   color: isSelected ? activeColor : AppColors.textMuted,
                 ),
                 child: Text(

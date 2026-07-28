@@ -497,7 +497,7 @@ class ProfileScreen extends ConsumerWidget {
                 "Select App Theme",
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w300,
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -588,7 +588,7 @@ class ProfileScreen extends ConsumerWidget {
               "Edit Profile",
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 18,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w300,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -652,7 +652,7 @@ class ProfileScreen extends ConsumerWidget {
                   "Save Changes",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w300,
                     color: Colors.white,
                   ),
                 ),

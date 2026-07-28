@@ -114,17 +114,15 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
 
     try {
       const apiKey = '6ZPQI6AaSeXkgvIhqIQaxyEfscr8oXvgRTEpwPYj';
-      
-      // Target area: Bias results around Delhi NCR center
-      const double defaultLat = 28.6139;
-      const double defaultLng = 77.2090;
+
       final currentLoc = ref.read(currentLocationProvider);
-      final lat = currentLoc.value?.latitude ?? defaultLat;
-      final lng = currentLoc.value?.longitude ?? defaultLng;
+      final lat = currentLoc.value?.latitude;
+      final lng = currentLoc.value?.longitude;
+      final locationParam = (lat != null && lng != null) ? '&location=$lat,$lng' : '';
 
       final url = 'https://api.olamaps.io/places/v1/autocomplete'
           '?input=${Uri.encodeComponent(query)}'
-          '&location=$lat,$lng'
+          '$locationParam'
           '&radius=60000'
           '&api_key=$apiKey';
       final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
@@ -698,10 +696,14 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                 setSheetState(() => loading = true);
                 try {
                   const apiKey = '6ZPQI6AaSeXkgvIhqIQaxyEfscr8oXvgRTEpwPYj';
+                  final curLoc = ref.read(currentLocationProvider);
+                  final curLat = curLoc.value?.latitude;
+                  final curLng = curLoc.value?.longitude;
+                  final locParam = (curLat != null && curLng != null) ? '&location=$curLat,$curLng' : '';
                   final res = await http.get(
                     Uri.parse('https://api.olamaps.io/places/v1/autocomplete'
                         '?input=${Uri.encodeComponent(q)}'
-                        '&location=26.8500,80.9400&radius=50000'
+                        '$locParam&radius=60000'
                         '&api_key=$apiKey'),
                   ).timeout(const Duration(seconds: 5));
                   if (res.statusCode == 200) {
@@ -775,7 +777,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                             p.title.isNotEmpty ? p.title : p.description,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w300,
                               color: AppColors.textPrimary,
                             ),
                           ),

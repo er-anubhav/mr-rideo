@@ -161,7 +161,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                             "${booking.driversNotified} captain${booking.driversNotified > 1 ? 's' : ''} notified",
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w300,
                               color: AppColors.success,
                             ),
                           ),

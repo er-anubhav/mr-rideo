@@ -335,7 +335,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                                   : 'Move map to set Drop-off',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w300,
                                 color: AppColors.textPrimary,
                               ),
                             ),
@@ -412,7 +412,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                                         _resolvedAddress,
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w300,
                                           color: AppColors.textPrimary,
                                         ),
                                         maxLines: 2,

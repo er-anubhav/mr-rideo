@@ -71,7 +71,7 @@ class HomeScreen extends ConsumerWidget {
                                 location.pickupAddress.isNotEmpty ? location.pickupAddress : "Current Location",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w300,
                                   color: AppColors.textPrimary,
                                 ),
                                 maxLines: 1,
