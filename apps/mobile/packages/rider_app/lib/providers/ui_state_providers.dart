@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:shared/shared.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -110,8 +111,24 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
           rating: 5.0,
           avatarUrl: "",
         )) {
+    _loadLocalAvatar();
     loadFromToken();
     fetchProfile();
+  }
+
+  Future<void> _loadLocalAvatar() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final localAvatar = prefs.getString('saved_avatar_url');
+      if (localAvatar != null && localAvatar.isNotEmpty) {
+        state = UserProfile(
+          name: state.name,
+          phone: state.phone,
+          rating: state.rating,
+          avatarUrl: localAvatar,
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> fetchProfile() async {
@@ -119,12 +136,22 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
       final res = await ApiClient().get('/profile');
       if (res != null && res is Map<String, dynamic>) {
         final profileData = res['data'] ?? res;
+        final fetchedAvatar = profileData['avatarUrl'] ?? profileData['avatar'];
+        final finalAvatar = (fetchedAvatar != null && fetchedAvatar.toString().isNotEmpty)
+            ? fetchedAvatar.toString()
+            : state.avatarUrl;
+
         state = UserProfile(
           name: profileData['name'] ?? profileData['fullName'] ?? state.name,
           phone: profileData['phone'] ?? profileData['phoneNumber'] ?? state.phone,
           rating: (profileData['rating'] as num?)?.toDouble() ?? state.rating,
-          avatarUrl: profileData['avatarUrl'] ?? profileData['avatar'] ?? state.avatarUrl,
+          avatarUrl: finalAvatar,
         );
+
+        if (finalAvatar.isNotEmpty) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('saved_avatar_url', finalAvatar);
+        }
       }
     } catch (_) {}
   }
@@ -170,12 +197,19 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
   }
 
   Future<void> updateProfile({String? name, String? phone, String? avatarUrl}) async {
+    final targetAvatar = avatarUrl ?? state.avatarUrl;
     state = UserProfile(
       name: name ?? state.name,
       phone: phone ?? state.phone,
       rating: state.rating,
-      avatarUrl: avatarUrl ?? state.avatarUrl,
+      avatarUrl: targetAvatar,
     );
+    if (targetAvatar.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('saved_avatar_url', targetAvatar);
+      } catch (_) {}
+    }
     try {
       await ApiClient().put('/profile', {
         if (name != null) 'name': name,

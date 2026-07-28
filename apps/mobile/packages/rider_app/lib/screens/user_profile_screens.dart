@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
@@ -1059,6 +1060,15 @@ class ProfileScreen extends ConsumerWidget {
         }
       } catch (cropErr) {
         debugPrint('ImageCropper error caught: $cropErr');
+      }
+
+      try {
+        final appDir = await getApplicationDocumentsDirectory();
+        final fileName = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final savedImage = await File(imagePath).copy('${appDir.path}/$fileName');
+        imagePath = savedImage.path;
+      } catch (copyErr) {
+        debugPrint('Failed to copy avatar image to app doc dir: $copyErr');
       }
 
       if (!context.mounted) return;
