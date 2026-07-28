@@ -20,6 +20,14 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
   int _selectedVehicleIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      ref.invalidate(fareEstimateProvider);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider);
     final isDark = themeMode == ThemeMode.dark ||

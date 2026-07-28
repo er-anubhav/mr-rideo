@@ -372,9 +372,9 @@ export async function userApiRoutes(server: FastifyInstance) {
         cityId: targetCity,
         tiers: [
           { vehicleType: 'BIKE', baseFare: 25, perKmRate: 8, perMinuteRate: 1.5, minimumFare: 30 },
-          { vehicleType: 'AUTO', baseFare: 35, perKmRate: 12, perMinuteRate: 2, minimumFare: 40 },
-          { vehicleType: 'CAB_ECONOMY', baseFare: 60, perKmRate: 15, perMinuteRate: 2.5, minimumFare: 80 },
-          { vehicleType: 'CAB_PREMIUM', baseFare: 100, perKmRate: 22, perMinuteRate: 4, minimumFare: 120 },
+          { vehicleType: 'AUTO', baseFare: 35, perKmRate: 12, perMinuteRate: 2.0, minimumFare: 40 },
+          { vehicleType: 'CAB', baseFare: 60, perKmRate: 15, perMinuteRate: 2.5, minimumFare: 80 },
+          { vehicleType: 'CAB_XL', baseFare: 100, perKmRate: 22, perMinuteRate: 4.0, minimumFare: 120 },
         ],
       });
     } catch (err: any) {
@@ -388,32 +388,45 @@ export async function userApiRoutes(server: FastifyInstance) {
       const targetCity = cityId || 'CITY_DELHI';
       if (Array.isArray(tiers)) {
         for (const tier of tiers) {
-          const existing: any = await (prisma as any).cityConfig.findFirst({
+          const typeStr = String(tier.vehicleType);
+          const typeLower = typeStr.toLowerCase();
+          const typeUpper = typeStr.toUpperCase();
+          const aliases = [typeStr, typeLower, typeUpper];
+          if (typeLower === 'cab' || typeLower === 'cab_economy') {
+            aliases.push('CAB_ECONOMY', 'CAB', 'cab');
+          } else if (typeLower === 'cab_xl' || typeLower === 'cab_premium') {
+            aliases.push('CAB_PREMIUM', 'CAB_XL', 'cab_xl');
+          }
+
+          const existingList: any[] = await (prisma as any).cityConfig.findMany({
             where: {
               cityId: targetCity,
-              vehicleType: tier.vehicleType,
+              vehicleType: { in: aliases },
             },
           });
-          if (existing) {
-            await (prisma as any).cityConfig.update({
-              where: { id: existing.id },
-              data: {
-                baseFare: tier.baseFare,
-                perKmRate: tier.perKmRate,
-                perMinRate: tier.perMinuteRate || tier.perMinRate,
-                minimumFare: tier.minimumFare,
-                isActive: true,
-              },
-            });
+
+          if (existingList.length > 0) {
+            for (const existing of existingList) {
+              await (prisma as any).cityConfig.update({
+                where: { id: existing.id },
+                data: {
+                  baseFare: Number(tier.baseFare),
+                  perKmRate: Number(tier.perKmRate),
+                  perMinRate: Number(tier.perMinuteRate || tier.perMinRate),
+                  minimumFare: Number(tier.minimumFare),
+                  isActive: true,
+                },
+              });
+            }
           } else {
             await (prisma as any).cityConfig.create({
               data: {
                 cityId: targetCity,
-                vehicleType: tier.vehicleType,
-                baseFare: tier.baseFare,
-                perKmRate: tier.perKmRate,
-                perMinRate: tier.perMinuteRate || tier.perMinRate,
-                minimumFare: tier.minimumFare,
+                vehicleType: typeLower,
+                baseFare: Number(tier.baseFare),
+                perKmRate: Number(tier.perKmRate),
+                perMinRate: Number(tier.perMinuteRate || tier.perMinRate),
+                minimumFare: Number(tier.minimumFare),
                 isActive: true,
               },
             });

@@ -14,8 +14,8 @@ export function PricingConfigurator() {
   const [tiers, setTiers] = useState<PricingTier[]>([
     { vehicleType: 'BIKE', baseFare: 25, perKmRate: 8, perMinuteRate: 1.5, minimumFare: 30 },
     { vehicleType: 'AUTO', baseFare: 35, perKmRate: 12, perMinuteRate: 2, minimumFare: 40 },
-    { vehicleType: 'CAB_ECONOMY', baseFare: 60, perKmRate: 15, perMinuteRate: 2.5, minimumFare: 80 },
-    { vehicleType: 'CAB_PREMIUM', baseFare: 100, perKmRate: 22, perMinuteRate: 4, minimumFare: 120 },
+    { vehicleType: 'CAB', baseFare: 60, perKmRate: 15, perMinuteRate: 2.5, minimumFare: 80 },
+    { vehicleType: 'CAB_XL', baseFare: 100, perKmRate: 22, perMinuteRate: 4, minimumFare: 120 },
   ]);
   const [saved, setSaved] = useState(false);
   const [isDirty, setIsDirty] = useState(false);

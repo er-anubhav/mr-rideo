@@ -40,11 +40,25 @@ export class PricingService {
     cityId: string
   ): Promise<FareEstimate> {
     
+    const vTypeLower = vehicleType.toLowerCase();
+    const vTypeUpper = vehicleType.toUpperCase();
+    
+    const searchTypes = [vTypeLower, vTypeUpper, vehicleType];
+    if (vTypeLower === 'cab' || vTypeLower === 'sedan') {
+      searchTypes.push('CAB_ECONOMY', 'CAB', 'cab');
+    } else if (vTypeLower === 'cab_xl' || vTypeLower === 'suv') {
+      searchTypes.push('CAB_PREMIUM', 'CAB_XL', 'cab_xl');
+    } else if (vTypeLower === 'bike') {
+      searchTypes.push('BIKE', 'bike');
+    } else if (vTypeLower === 'auto') {
+      searchTypes.push('AUTO', 'auto');
+    }
+
     // 1. Fetch DB pricing configuration
     let config = await prisma.cityConfig.findFirst({
       where: {
         cityId: cityId,
-        vehicleType: vehicleType,
+        vehicleType: { in: searchTypes },
         isActive: true,
       }
     });
