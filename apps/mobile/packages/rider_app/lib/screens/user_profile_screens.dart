@@ -2102,7 +2102,9 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
 
                       final parts = ticket.message.split('--- [Admin Support Reply] ---');
                       final userMsg = parts[0].trim();
-                      final adminReply = parts.length > 1 ? parts[1].trim() : null;
+                      final adminReplies = parts.length > 1
+                          ? parts.sublist(1).map((p) => p.trim()).where((p) => p.isNotEmpty).toList()
+                          : <String>[];
 
                       return Container(
                         padding: const EdgeInsets.all(16),
@@ -2154,8 +2156,8 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                                 color: AppColors.textSecondary,
                               ),
                             ),
-                            if (adminReply != null) ...[
-                              const SizedBox(height: 12),
+                            for (final adminReply in adminReplies) ...[
+                              const SizedBox(height: 10),
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
