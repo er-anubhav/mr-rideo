@@ -59,6 +59,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
     final themeMode = ref.watch(themeProvider);
     final isDark = themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system && AppColors.isDark);
+    final booking = ref.watch(bookingProvider);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -132,6 +133,42 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                 color: AppColors.textSecondary,
               ),
               textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+
+            // Drivers notified badge
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+              child: booking.driversNotified > 0
+                  ? Container(
+                      key: ValueKey(booking.driversNotified),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.success.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: AppColors.success.withValues(alpha: 0.4),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(LucideIcons.users, color: AppColors.success, size: 14),
+                          const SizedBox(width: 6),
+                          Text(
+                            "${booking.driversNotified} captain${booking.driversNotified > 1 ? 's' : ''} notified",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
 
             const Spacer(),

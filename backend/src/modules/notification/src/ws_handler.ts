@@ -173,8 +173,15 @@ export async function handleWebSocketConnection(connection: any, request: Fastif
 
         // Query matching engine for available drivers
         const matchedDrivers = await MatchingService.findDrivers(pickupLat, pickupLng, targetType);
+        const nearbyCount = matchedDrivers.length;
 
-        if (matchedDrivers.length > 0) {
+        // Immediately tell rider how many drivers are being notified
+        socket.send(JSON.stringify({
+          type: 'drivers_notified',
+          count: nearbyCount,
+        }));
+
+        if (nearbyCount > 0) {
           const bestDriver = matchedDrivers[0];
 
           // Use Pub/Sub to send dispatch request to driver across instances

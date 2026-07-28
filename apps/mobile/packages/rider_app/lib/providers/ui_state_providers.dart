@@ -495,6 +495,7 @@ class BookingState {
   final String? tripDurationEta;
   final double? price;
   final WebSocketStatus webSocketStatus;
+  final int driversNotified;
 
   BookingState({
     required this.status,
@@ -513,6 +514,7 @@ class BookingState {
     this.tripDurationEta,
     this.price,
     this.webSocketStatus = WebSocketStatus.disconnected,
+    this.driversNotified = 0,
   });
 
   BookingState copyWith({
@@ -532,6 +534,7 @@ class BookingState {
     double? price,
     String? tripId,
     WebSocketStatus? webSocketStatus,
+    int? driversNotified,
   }) {
     return BookingState(
       status: status ?? this.status,
@@ -550,6 +553,7 @@ class BookingState {
       tripDurationEta: tripDurationEta ?? this.tripDurationEta,
       price: price ?? this.price,
       webSocketStatus: webSocketStatus ?? this.webSocketStatus,
+      driversNotified: driversNotified ?? this.driversNotified,
     );
   }
 }
@@ -740,6 +744,11 @@ class BookingNotifier extends StateNotifier<BookingState> {
         completeRide();
         break;
       
+      case 'drivers_notified':
+        final count = (data['count'] as num?)?.toInt() ?? 0;
+        state = state.copyWith(driversNotified: count);
+        break;
+
       case 'error':
         state = state.copyWith(webSocketStatus: WebSocketStatus.connectionError);
         break;
