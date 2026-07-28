@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
@@ -817,6 +818,30 @@ class ProfileScreen extends ConsumerWidget {
 
       if (image == null) return; // User cancelled picker
 
+      final CroppedFile? cropped = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop Profile Photo',
+            toolbarColor: AppColors.surface,
+            toolbarWidgetColor: AppColors.textPrimary,
+            activeControlsWidgetColor: AppColors.primary,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+            cropStyle: CropStyle.circle,
+          ),
+          IOSUiSettings(
+            title: 'Crop Profile Photo',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+            cropStyle: CropStyle.circle,
+          ),
+        ],
+      );
+
+      if (cropped == null) return; // User cancelled cropping
+
       if (!context.mounted) return;
       BuildContext? dialogContext;
       showDialog(
@@ -845,7 +870,7 @@ class ProfileScreen extends ConsumerWidget {
         },
       );
 
-      String newAvatarUrl = image.path;
+      String newAvatarUrl = cropped.path;
       try {
         final response = await ApiClient().post('/kyc/upload-url', {
           'docType': 'SELFIE',
