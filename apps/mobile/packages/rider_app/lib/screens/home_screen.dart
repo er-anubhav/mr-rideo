@@ -90,7 +90,7 @@ class HomeScreen extends ConsumerWidget {
                       children: [
                         // Wallet Badge
                         GestureDetector(
-                          onTap: () => context.push('/wallet'),
+                          onTap: () => context.go('/wallet'),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             decoration: BoxDecoration(
