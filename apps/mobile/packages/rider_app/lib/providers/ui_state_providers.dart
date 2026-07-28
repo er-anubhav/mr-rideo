@@ -221,6 +221,7 @@ final fareEstimateProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
       'pickupLng': pLng,
       'dropoffLat': dLat,
       'dropoffLng': dLng,
+      'cityId': 'CITY_DELHI',
     });
     return response['estimates'] as Map<String, dynamic>?;
   } catch (e) {
