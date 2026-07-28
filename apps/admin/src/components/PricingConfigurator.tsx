@@ -33,7 +33,22 @@ export function PricingConfigurator() {
     try {
       const res = await axios.get('/api/admin/pricing', authHeader);
       if (res.data && res.data.tiers && res.data.tiers.length > 0) {
-        setTiers(res.data.tiers);
+        const seen = new Set<string>();
+        const uniqueTiers: PricingTier[] = [];
+        for (const t of res.data.tiers) {
+          const upperKey = String(t.vehicleType).toUpperCase();
+          let stdKey = upperKey;
+          if (upperKey.includes('AUTO')) stdKey = 'AUTO';
+          else if (upperKey.includes('CAB_XL') || upperKey.includes('PREMIUM') || upperKey.includes('SUV')) stdKey = 'CAB_XL';
+          else if (upperKey.includes('CAB') || upperKey.includes('ECONOMY') || upperKey.includes('SEDAN')) stdKey = 'CAB';
+          else stdKey = 'BIKE';
+
+          if (!seen.has(stdKey)) {
+            seen.add(stdKey);
+            uniqueTiers.push({ ...t, vehicleType: stdKey });
+          }
+        }
+        setTiers(uniqueTiers);
       }
     } catch (err) {
       console.error('Failed to fetch pricing config:', err);

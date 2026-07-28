@@ -356,27 +356,37 @@ export async function userApiRoutes(server: FastifyInstance) {
       const dbConfigs = await prisma.cityConfig.findMany({
         where: { cityId: targetCity, isActive: true },
       });
-      if (dbConfigs.length > 0) {
-        const tiers = dbConfigs.map(c => ({
-          vehicleType: c.vehicleType,
-          baseFare: Number(c.baseFare),
-          perKmRate: Number(c.perKmRate),
-          perMinuteRate: Number(c.perMinRate),
-          minimumFare: Number(c.minimumFare),
-        }));
-        return reply.code(200).send({ status: 'success', cityId: targetCity, tiers });
+
+      const categoryMap = new Map<string, any>();
+      for (const c of dbConfigs) {
+        const typeLower = c.vehicleType.toLowerCase();
+        let stdKey = 'BIKE';
+        if (typeLower.includes('auto')) stdKey = 'AUTO';
+        else if (typeLower.includes('cab_xl') || typeLower.includes('premium') || typeLower.includes('suv')) stdKey = 'CAB_XL';
+        else if (typeLower.includes('cab') || typeLower.includes('economy') || typeLower.includes('sedan')) stdKey = 'CAB';
+        else stdKey = 'BIKE';
+
+        if (!categoryMap.has(stdKey)) {
+          categoryMap.set(stdKey, {
+            vehicleType: stdKey,
+            baseFare: Number(c.baseFare),
+            perKmRate: Number(c.perKmRate),
+            perMinuteRate: Number(c.perMinRate),
+            minimumFare: Number(c.minimumFare),
+          });
+        }
       }
-      // Default initial tier fallback for target city
-      return reply.code(200).send({
-        status: 'success',
-        cityId: targetCity,
-        tiers: [
-          { vehicleType: 'BIKE', baseFare: 25, perKmRate: 8, perMinuteRate: 1.5, minimumFare: 30 },
-          { vehicleType: 'AUTO', baseFare: 35, perKmRate: 12, perMinuteRate: 2.0, minimumFare: 40 },
-          { vehicleType: 'CAB', baseFare: 60, perKmRate: 15, perMinuteRate: 2.5, minimumFare: 80 },
-          { vehicleType: 'CAB_XL', baseFare: 100, perKmRate: 22, perMinuteRate: 4.0, minimumFare: 120 },
-        ],
+
+      const standardKeys = ['BIKE', 'AUTO', 'CAB', 'CAB_XL'];
+      const tiers = standardKeys.map(key => categoryMap.get(key) || {
+        vehicleType: key,
+        baseFare: key === 'BIKE' ? 5 : key === 'AUTO' ? 5 : key === 'CAB' ? 60 : 100,
+        perKmRate: key === 'BIKE' ? 2 : key === 'AUTO' ? 2 : key === 'CAB' ? 15 : 22,
+        perMinuteRate: key === 'BIKE' ? 1.5 : key === 'AUTO' ? 2.0 : key === 'CAB' ? 2.5 : 4.0,
+        minimumFare: key === 'BIKE' ? 10 : key === 'AUTO' ? 10 : key === 'CAB' ? 80 : 120,
       });
+
+      return reply.code(200).send({ status: 'success', cityId: targetCity, tiers });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
     }
