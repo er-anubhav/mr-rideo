@@ -166,6 +166,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                   const SizedBox(height: 20),
                   SecondaryButton(
                     text: "Cancel Ride Request",
+                    height: 40,
                     onPressed: () {
                       ref.read(bookingProvider.notifier).reset();
                       context.pop();

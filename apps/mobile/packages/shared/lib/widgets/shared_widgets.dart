@@ -79,12 +79,14 @@ class SecondaryButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
   final Widget? icon;
+  final double? height;
 
   const SecondaryButton({
     Key? key,
     required this.text,
     required this.onPressed,
     this.icon,
+    this.height,
   }) : super(key: key);
 
   @override
@@ -92,7 +94,7 @@ class SecondaryButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
+        minimumSize: Size.fromHeight(height ?? 56),
         shape: const StadiumBorder(),
         side: BorderSide(color: AppColors.border, width: 1.5),
         backgroundColor: Colors.transparent,
