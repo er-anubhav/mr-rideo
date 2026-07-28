@@ -82,18 +82,25 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                         _buildPulseRing(1.0 * _pulseController.value),
                         _buildPulseRing(0.6 * _pulseController.value),
                         _buildPulseRing(0.2 * _pulseController.value),
-                        // Brand Logo center node (in place of motorcycle icon)
+                        // Brand Logo center node (zoomed-in prominent branding)
                         Container(
-                          width: 88,
-                          height: 88,
-                          padding: const EdgeInsets.all(16),
+                          width: 96,
+                          height: 96,
+                          padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
                             color: isDark ? const Color(0xFF0F172A) : Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.5),
-                              width: 2,
+                              color: AppColors.primary.withValues(alpha: 0.6),
+                              width: 2.5,
                             ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(alpha: 0.25),
+                                blurRadius: 16,
+                                spreadRadius: 2,
+                              ),
+                            ],
                           ),
                           child: Image.asset(
                             isDark ? 'assets/Logo-Dark.png' : 'assets/Logo-Light.png',
