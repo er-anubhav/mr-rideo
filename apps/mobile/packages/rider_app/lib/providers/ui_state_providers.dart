@@ -111,9 +111,13 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
           rating: 5.0,
           avatarUrl: "",
         )) {
-    _loadLocalAvatar();
-    loadFromToken();
-    fetchProfile();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _loadLocalAvatar();
+    await loadFromToken();
+    await fetchProfile();
   }
 
   Future<void> _loadLocalAvatar() async {
@@ -132,20 +136,18 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
   }
 
   Future<void> fetchProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final localAvatar = prefs.getString('saved_avatar_url');
+
     try {
       final res = await ApiClient().get('/profile');
       if (res != null && res is Map<String, dynamic>) {
         final profileData = res['data'] ?? res;
         final fetchedAvatar = profileData['avatarUrl'] ?? profileData['avatar'];
 
-        final prefs = await SharedPreferences.getInstance();
-        final localAvatar = prefs.getString('saved_avatar_url');
-
-        String finalAvatar = state.avatarUrl;
+        String finalAvatar = (localAvatar != null && localAvatar.isNotEmpty) ? localAvatar : state.avatarUrl;
         if (fetchedAvatar != null && fetchedAvatar.toString().isNotEmpty) {
           finalAvatar = fetchedAvatar.toString();
-        } else if (localAvatar != null && localAvatar.isNotEmpty) {
-          finalAvatar = localAvatar;
         }
 
         state = UserProfile(
@@ -159,7 +161,16 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
           await prefs.setString('saved_avatar_url', finalAvatar);
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (localAvatar != null && localAvatar.isNotEmpty) {
+        state = UserProfile(
+          name: state.name,
+          phone: state.phone,
+          rating: state.rating,
+          avatarUrl: localAvatar,
+        );
+      }
+    }
   }
 
   Future<void> loadFromToken() async {
@@ -192,13 +203,17 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
     updateProfile(name: name);
   }
 
-  void updateAvatarUrl(String avatarUrl) {
+  void updateAvatarUrl(String avatarUrl) async {
     state = UserProfile(
       name: state.name,
       phone: state.phone,
       rating: state.rating,
       avatarUrl: avatarUrl,
     );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('saved_avatar_url', avatarUrl);
+    } catch (_) {}
     updateProfile(avatarUrl: avatarUrl);
   }
 
