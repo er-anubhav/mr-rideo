@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -32,19 +33,18 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
     _controller.forward();
 
-    // Redirect after delay based on JWT token authentication status
-    Future.delayed(const Duration(milliseconds: 2000), () async {
-      if (!mounted) return;
-      final token = await ApiClient().getToken();
-      if (mounted) {
-        if (token != null && token.isNotEmpty) {
-          context.go('/home');
-        } else {
-          context.go('/auth/phone');
-        }
-      }
-    });
+    _initializeAndNavigate();
+  }
 
+  Future<void> _initializeAndNavigate() async {
+    final token = await ApiClient().getToken();
+    FlutterNativeSplash.remove();
+    if (!mounted) return;
+    if (token != null && token.isNotEmpty) {
+      context.go('/home');
+    } else {
+      context.go('/auth/phone');
+    }
   }
 
   @override
@@ -64,7 +64,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Image.asset(
-                'assets/logo.jpeg',
+                'assets/Logo-Dark.png',
                 width: 240,
               ),
               const SizedBox(height: 16),

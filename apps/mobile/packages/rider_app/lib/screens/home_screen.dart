@@ -493,7 +493,7 @@ class HomeScreen extends ConsumerWidget {
               ),
               child: Icon(icon, color: AppColors.textPrimary, size: 18),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -9,6 +9,7 @@ import LiveTripMonitor from './LiveTripMonitor';
 import PricingConfigurator from './PricingConfigurator';
 import UserManagement from './UserManagement';
 import OperationsDashboard from './OperationsDashboard';
+import SupportDesk from './SupportDesk';
 
 const API_BASE = '/api/admin';
 
@@ -132,11 +133,12 @@ function RejectModal({ driverName, onConfirm, onCancel }: RejectModalProps) {
 }
 
 /* ---- Derive section from URL ---- */
-function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' {
+function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' {
   const path = window.location.pathname.toLowerCase();
   if (path.includes('live-dispatch')) return 'live-dispatch';
   if (path.includes('pricing')) return 'pricing';
   if (path.includes('users')) return 'users';
+  if (path.includes('support')) return 'support';
   if (path.includes('payment')) return 'payments';
   if (path.includes('trip')) return 'trips';
   if (path.includes('kyc')) return 'kyc';
@@ -170,57 +172,59 @@ export default function Dashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const fetchPayments = async () => {
+  const fetchPayments = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await axios.get<{ payments: PaymentRecord[] }>(`${API_BASE}/payments/search`, authHeader);
-      setPayments(res.data.payments);
+      setPayments(res.data.payments || []);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
     }
     setLoading(false);
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
-  const fetchTrips = async () => {
+  const fetchTrips = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await axios.get<{ trips: TripReport[] }>(`${API_BASE}/trips/reports`, authHeader);
-      setTrips(res.data.trips);
+      setTrips(res.data.trips || []);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
     }
     setLoading(false);
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  useEffect(() => {
+    if (section === 'kyc') fetchKycData();
+    else if (section === 'payments') fetchPayments();
+    else if (section === 'trips') fetchTrips();
+  }, [section, fetchKycData, fetchPayments, fetchTrips]);
 
   const handleApprove = async (driverId: string) => {
-    await axios.post(`${API_BASE}/kyc/${driverId}/approve`, {}, authHeader);
-    fetchKycData();
+    try {
+      await axios.post(`${API_BASE}/kyc/${driverId}/approve`, {}, authHeader);
+      fetchKycData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Approve failed');
+    }
   };
 
   const handleReject = async (driverId: string, reason: string) => {
-    await axios.post(`${API_BASE}/kyc/${driverId}/reject`, { reason }, authHeader);
-    setRejectTarget(null);
-    fetchKycData();
+    try {
+      await axios.post(`${API_BASE}/kyc/${driverId}/reject`, { reason }, authHeader);
+      setRejectTarget(null);
+      fetchKycData();
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Reject failed');
+    }
   };
 
-  /* Fetch data for the current section with auto background polling */
-  useEffect(() => {
-    const runFetch = () => {
-      if (section === 'kyc') fetchKycData();
-      else if (section === 'payments') fetchPayments();
-      else if (section === 'trips') fetchTrips();
-    };
-
-    runFetch();
-    const interval = setInterval(runFetch, 5000);
-    return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, token]);
-
   const handleExportCSV = () => {
-    let csvRows: string[] = [];
+    const csvRows: string[] = [];
     if (section === 'payments') {
       csvRows.push('Payment ID,Trip ID,Rider ID,Amount (INR),Status,Created At');
       payments.forEach((p) => {
@@ -261,6 +265,7 @@ export default function Dashboard() {
   if (section === 'live-dispatch') return <LiveTripMonitor />;
   if (section === 'pricing') return <PricingConfigurator />;
   if (section === 'users') return <UserManagement />;
+  if (section === 'support') return <SupportDesk />;
 
   return (
     <>

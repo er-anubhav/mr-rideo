@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_native_splash: ^2.4.1
   flutter_riverpod: ^2.4.9
   shared_preferences: ^2.2.2
   geolocator: ^14.0.3
@@ -31,6 +32,7 @@ flutter:
     - assets/logo.jpeg
     - assets/Logo-Dark.png
     - assets/Logo-Light.png
+    - assets/Logo-Splash.png
 
 dev_dependencies:
   flutter_test:
@@ -43,4 +45,12 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/logo.jpeg"
   min_sdk_android: 21
+
+flutter_native_splash:
+  color: "#6D0FA5"
+  image: "assets/Logo-Splash.png"
+  android_12:
+    color: "#6D0FA5"
+    image: "assets/Logo-Splash.png"
+    icon_background_color: "#6D0FA5"
 

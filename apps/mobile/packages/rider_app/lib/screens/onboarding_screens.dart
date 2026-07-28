@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -34,24 +35,21 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
     _controller.forward();
 
-    // Redirect after delay based on JWT token authentication status
-    Future.delayed(const Duration(milliseconds: 2000), () async {
-      if (!mounted) return;
+    _initializeAndNavigate();
+  }
 
-      // Request location permission proactively so the map screen is ready
+  Future<void> _initializeAndNavigate() async {
+    try {
       await _requestLocationPermission();
-
-      if (!mounted) return;
-      final token = await ApiClient().getToken();
-      if (mounted) {
-        if (token != null && token.isNotEmpty) {
-          context.go('/home');
-        } else {
-          context.go('/auth/phone');
-        }
-      }
-    });
-
+    } catch (_) {}
+    final token = await ApiClient().getToken();
+    FlutterNativeSplash.remove();
+    if (!mounted) return;
+    if (token != null && token.isNotEmpty) {
+      context.go('/home');
+    } else {
+      context.go('/auth/phone');
+    }
   }
 
   /// Ensures location services are enabled and permission is granted.
@@ -88,7 +86,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             children: [
               // Official Mr. Rideo Logo
               Image.asset(
-                'assets/logo.jpeg',
+                'assets/Logo-Dark.png',
                 width: 240,
               ),
               const SizedBox(height: 16),
@@ -464,34 +462,41 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
         imageQuality: 90,
       );
       if (picked != null) {
-        final cropped = await ImageCropper().cropImage(
-          sourcePath: picked.path,
-          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-          uiSettings: [
-            AndroidUiSettings(
-              toolbarTitle: 'Crop Profile Photo',
-              toolbarColor: AppColors.surface,
-              toolbarWidgetColor: AppColors.textPrimary,
-              activeControlsWidgetColor: AppColors.primary,
-              initAspectRatio: CropAspectRatioPreset.square,
-              lockAspectRatio: true,
-              cropStyle: CropStyle.circle,
-            ),
-            IOSUiSettings(
-              title: 'Crop Profile Photo',
-              aspectRatioLockEnabled: true,
-              resetAspectRatioEnabled: false,
-              cropStyle: CropStyle.circle,
-            ),
-          ],
-        );
-
-        if (cropped != null) {
-          setState(() {
-            _imageFile = File(cropped.path);
-          });
-          ref.read(userProfileProvider.notifier).updateAvatarUrl(cropped.path);
+        await Future.delayed(const Duration(milliseconds: 300));
+        String imagePath = picked.path;
+        try {
+          final cropped = await ImageCropper().cropImage(
+            sourcePath: picked.path,
+            aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+            uiSettings: [
+              AndroidUiSettings(
+                toolbarTitle: 'Crop Profile Photo',
+                toolbarColor: AppColors.surface,
+                toolbarWidgetColor: AppColors.textPrimary,
+                activeControlsWidgetColor: AppColors.primary,
+                initAspectRatio: CropAspectRatioPreset.square,
+                lockAspectRatio: true,
+                cropStyle: CropStyle.circle,
+              ),
+              IOSUiSettings(
+                title: 'Crop Profile Photo',
+                aspectRatioLockEnabled: true,
+                resetAspectRatioEnabled: false,
+                cropStyle: CropStyle.circle,
+              ),
+            ],
+          );
+          if (cropped != null) {
+            imagePath = cropped.path;
+          }
+        } catch (cropErr) {
+          debugPrint('ImageCropper error caught in onboarding: $cropErr');
         }
+
+        setState(() {
+          _imageFile = File(imagePath);
+        });
+        ref.read(userProfileProvider.notifier).updateAvatarUrl(imagePath);
       }
     } catch (e) {
       debugPrint("Error picking profile image: $e");

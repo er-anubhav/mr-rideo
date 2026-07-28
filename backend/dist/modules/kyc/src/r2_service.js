@@ -15,6 +15,7 @@ if (config_1.config.CLOUDFLARE_R2_ACCOUNT_ID &&
             accessKeyId: config_1.config.CLOUDFLARE_R2_ACCESS_KEY_ID,
             secretAccessKey: config_1.config.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
         },
+        forcePathStyle: true,
     });
 }
 class R2Service {

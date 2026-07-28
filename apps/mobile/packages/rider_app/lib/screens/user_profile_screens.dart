@@ -568,10 +568,10 @@ class ProfileScreen extends ConsumerWidget {
       ),
       builder: (sheetCtx) => Padding(
         padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-          top: 20,
-          left: 24,
-          right: 24,
+          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 12,
+          top: 12,
+          left: 20,
+          right: 20,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -579,7 +579,7 @@ class ProfileScreen extends ConsumerWidget {
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
                   color: AppColors.border,
@@ -587,22 +587,24 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             Text(
               "Edit Profile",
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 18,
-                fontWeight: FontWeight.w300,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             TextField(
               controller: nameController,
               decoration: InputDecoration(
                 labelText: "Full Name",
-                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
-                prefixIcon: const Icon(LucideIcons.user, size: 18),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary, fontSize: 13),
+                prefixIcon: const Icon(LucideIcons.user, size: 16),
                 filled: true,
                 fillColor: AppColors.surfaceCard,
                 border: OutlineInputBorder(
@@ -610,16 +612,18 @@ class ProfileScreen extends ConsumerWidget {
                   borderSide: BorderSide(color: AppColors.border),
                 ),
               ),
-              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             TextField(
               controller: phoneController,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
                 labelText: "Phone Number",
-                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
-                prefixIcon: const Icon(LucideIcons.phone, size: 18),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary, fontSize: 13),
+                prefixIcon: const Icon(LucideIcons.phone, size: 16),
                 filled: true,
                 fillColor: AppColors.surfaceCard,
                 border: OutlineInputBorder(
@@ -627,12 +631,12 @@ class ProfileScreen extends ConsumerWidget {
                   borderSide: BorderSide(color: AppColors.border),
                 ),
               ),
-              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 42,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
@@ -640,11 +644,37 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 onPressed: () {
                   final newName = nameController.text.trim();
-                  final newPhone = phoneController.text.trim();
-                  if (newName.isNotEmpty) {
+                  String newPhone = phoneController.text.trim();
+
+                  if (newName.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Name cannot be empty")),
+                    );
+                    return;
+                  }
+
+                  if (newPhone.isNotEmpty && !newPhone.startsWith('+')) {
+                    if (newPhone.length == 10) {
+                      newPhone = '+91$newPhone';
+                    }
+                  }
+
+                  final bool isPhoneChanged = newPhone.isNotEmpty && newPhone != profile.phone;
+
+                  if (isPhoneChanged) {
+                    // Phone number changed -> Require OTP Verification!
+                    Navigator.pop(sheetCtx);
+                    _showPhoneChangeOtpDialog(
+                      context,
+                      ref,
+                      newName: newName,
+                      newPhone: newPhone,
+                    );
+                  } else {
+                    // Only Name changed (or phone unchanged) -> Update directly without OTP!
                     ref.read(userProfileProvider.notifier).updateProfile(
                       name: newName,
-                      phone: newPhone,
+                      phone: profile.phone,
                     );
                     Navigator.pop(sheetCtx);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -661,6 +691,171 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPhoneChangeOtpDialog(
+    BuildContext context,
+    WidgetRef ref, {
+    required String newName,
+    required String newPhone,
+  }) {
+    final otpController = TextEditingController();
+    bool isLoading = false;
+    String? errorMessage;
+
+    // Send OTP initially to the new phone number
+    ApiClient().post('/auth/otp/request', {'phone': newPhone}).catchError((_) {
+      return null;
+    });
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            "Verify Phone Number",
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "An OTP verification code has been sent to $newPhone. Enter the code below to complete your phone number update.",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: otpController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: "Enter OTP code",
+                  labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                  prefixIcon: const Icon(LucideIcons.keyRound, size: 18),
+                  filled: true,
+                  fillColor: AppColors.surfaceCard,
+                  counterText: "",
+                  errorText: errorMessage,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: AppColors.border),
+                  ),
+                ),
+                style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    ApiClient().post('/auth/otp/request', {'phone': newPhone});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("OTP resent successfully")),
+                    );
+                  },
+                  child: Text(
+                    "Resend OTP",
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isLoading ? null : () => Navigator.pop(dialogCtx),
+              child: Text(
+                "Cancel",
+                style: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: isLoading
+                  ? null
+                  : () async {
+                      final otp = otpController.text.trim();
+                      if (otp.length < 4) {
+                        setDialogState(() {
+                          errorMessage = "Please enter a valid OTP code";
+                        });
+                        return;
+                      }
+
+                      setDialogState(() {
+                        isLoading = true;
+                        errorMessage = null;
+                      });
+
+                      try {
+                        final res = await ApiClient().post('/auth/otp/verify', {
+                          'phone': newPhone,
+                          'code': otp,
+                          'role': 'RIDER',
+                        });
+
+                        if (res != null) {
+                          // OTP verified! Update profile name and phone number
+                          ref.read(userProfileProvider.notifier).updateProfile(
+                                name: newName,
+                                phone: newPhone,
+                              );
+                          if (dialogCtx.mounted) {
+                            Navigator.pop(dialogCtx);
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text("Phone number verified & profile updated!"),
+                              ),
+                            );
+                          }
+                        } else {
+                          setDialogState(() {
+                            errorMessage = "Invalid OTP code. Please try again.";
+                            isLoading = false;
+                          });
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          errorMessage = "Verification failed. Check code & retry.";
+                          isLoading = false;
+                        });
+                      }
+                    },
+              child: isLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : Text(
+                      "Verify & Save",
+                      style: GoogleFonts.plusJakartaSans(color: Colors.white),
+                    ),
             ),
           ],
         ),
@@ -686,7 +881,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 24.0),
+          padding: const EdgeInsets.only(top: 12.0, bottom: 8.0, left: 24.0, right: 24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,15 +897,16 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
               Text(
                 "Change Profile Photo",
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               // Preset list
               Text(
                 "Choose Preset Avatar",
@@ -719,9 +915,9 @@ class ProfileScreen extends ConsumerWidget {
                   color: AppColors.textMuted,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               SizedBox(
-                height: 70,
+                height: 62,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: presets.length,
@@ -744,7 +940,7 @@ class ProfileScreen extends ConsumerWidget {
                       child: Padding(
                         padding: const EdgeInsets.only(right: 12.0),
                         child: CircleAvatar(
-                          radius: 30,
+                          radius: 26,
                           backgroundImage: _getAvatarImage(url),
                           child: ref.watch(userProfileProvider).avatarUrl == url
                               ? Container(
@@ -752,7 +948,7 @@ class ProfileScreen extends ConsumerWidget {
                                     color: Colors.black.withValues(alpha: 0.4),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(Icons.check, color: Colors.white, size: 24),
+                                  child: const Icon(Icons.check, color: Colors.white, size: 20),
                                 )
                               : null,
                         ),
@@ -761,16 +957,19 @@ class ProfileScreen extends ConsumerWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
               // Action Buttons
               ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
                 leading: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceCard,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(LucideIcons.image, color: AppColors.textPrimary, size: 18),
+                  child: Icon(LucideIcons.image, color: AppColors.textPrimary, size: 16),
                 ),
                 title: Text(
                   "Choose from Gallery",
@@ -785,13 +984,16 @@ class ProfileScreen extends ConsumerWidget {
                 },
               ),
               ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
                 leading: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceCard,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(LucideIcons.camera, color: AppColors.textPrimary, size: 18),
+                  child: Icon(LucideIcons.camera, color: AppColors.textPrimary, size: 16),
                 ),
                 title: Text(
                   "Take a Photo",
@@ -824,6 +1026,9 @@ class ProfileScreen extends ConsumerWidget {
       );
 
       if (image == null) return; // User cancelled picker
+
+      // Allow Android MainActivity result phase to settle before launching UCropActivity
+      await Future.delayed(const Duration(milliseconds: 300));
 
       String imagePath = image.path;
       try {

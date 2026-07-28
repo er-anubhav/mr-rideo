@@ -358,6 +358,8 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                           ? ListView(
                               children: [
                                 ListTile(
+                                  horizontalTitleGap: 10,
+                                  minLeadingWidth: 0,
                                   leading: Container(
                                     padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
@@ -842,7 +844,9 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
         );
       },
       dense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+      horizontalTitleGap: 10,
+      minLeadingWidth: 0,
+      contentPadding: const EdgeInsets.symmetric(vertical: 2, horizontal: 8),
       leading: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(

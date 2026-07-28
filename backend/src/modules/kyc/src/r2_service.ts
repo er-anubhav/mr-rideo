@@ -16,6 +16,7 @@ if (
       accessKeyId: config.CLOUDFLARE_R2_ACCESS_KEY_ID,
       secretAccessKey: config.CLOUDFLARE_R2_SECRET_ACCESS_KEY,
     },
+    forcePathStyle: true,
   });
 }
 

@@ -584,4 +584,64 @@ export async function adminOpsRoutes(server: FastifyInstance) {
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });
+
+  // 9. GET /api/admin/tickets - Fetch all customer care & support tickets
+  server.get('/api/admin/tickets', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const tickets = await prisma.supportTicket.findMany({
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              email: true,
+              role: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      return reply.code(200).send({ status: 'success', tickets });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/tickets');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 10. POST /api/admin/tickets/:ticketId/reply - Reply or resolve customer care ticket
+  server.post('/api/admin/tickets/:ticketId/reply', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { ticketId } = request.params as { ticketId: string };
+      const { replyMessage, status } = (request.body as any) || {};
+
+      const existing = await prisma.supportTicket.findUnique({
+        where: { id: ticketId },
+      });
+
+      if (!existing) {
+        return reply.code(404).send({ error: 'Ticket not found' });
+      }
+
+      const updatedDescription = replyMessage
+        ? `${existing.description}\n\n--- [Admin Support Reply] ---\n${replyMessage}`
+        : existing.description;
+
+      const updated = await prisma.supportTicket.update({
+        where: { id: ticketId },
+        data: {
+          description: updatedDescription,
+          status: status || 'RESOLVED',
+        },
+      });
+
+      return reply.code(200).send({ status: 'success', ticket: updated });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/tickets/:ticketId/reply');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
 }

@@ -137,9 +137,29 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
 
-              // 4. Logout / Exit
+              // 4. Help & Support
+              ElevatedButton.icon(
+                onPressed: () => _showDriverHelpModal(context),
+                icon: const Icon(LucideIcons.helpCircle, size: 18, color: Colors.white),
+                label: Text(
+                  "HELP & CUSTOMER CARE",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  minimumSize: const Size.fromHeight(50),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // 5. Logout / Exit
               OutlinedButton(
                 onPressed: () {
                   ref.read(driverStateProvider.notifier).toggleDutyStatus();
@@ -147,11 +167,184 @@ class ProfileScreen extends ConsumerWidget {
                 },
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: AppColors.error),
-                  minimumSize: const Size.fromHeight(56),
+                  minimumSize: const Size.fromHeight(50),
                   foregroundColor: AppColors.error,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: const Text("LOG OUT"),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDriverHelpModal(BuildContext context) {
+    final ticketController = TextEditingController();
+    String category = "PAYOUT";
+    bool isSubmitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+            top: 20,
+            left: 24,
+            right: 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Icon(LucideIcons.headphones, color: AppColors.primary, size: 22),
+                  const SizedBox(width: 10),
+                  Text(
+                    "Driver Customer Care",
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                "Raise an inquiry directly to Mr. Rideo Admin Support team.",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "Issue Category",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                value: category,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.surfaceCard,
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: AppColors.border),
+                  ),
+                ),
+                dropdownColor: AppColors.surfaceCard,
+                style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
+                items: const [
+                  DropdownMenuItem(value: "PAYOUT", child: Text("Payout & Wallet")),
+                  DropdownMenuItem(value: "RIDE_INCIDENT", child: Text("Ride / Passenger Incident")),
+                  DropdownMenuItem(value: "KYC_DOCS", child: Text("KYC & Document Status")),
+                  DropdownMenuItem(value: "APP_ISSUE", child: Text("App Technical Issue")),
+                ],
+                onChanged: (val) {
+                  if (val != null) setSheetState(() => category = val);
+                },
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: ticketController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: "Describe your issue or request",
+                  labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary, fontSize: 13),
+                  filled: true,
+                  fillColor: AppColors.surfaceCard,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: AppColors.border),
+                  ),
+                ),
+                style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final msg = ticketController.text.trim();
+                          if (msg.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text("Please describe your issue")),
+                            );
+                            return;
+                          }
+
+                          setSheetState(() => isSubmitting = true);
+                          try {
+                            await ApiClient().post('/support/ticket', {
+                              'category': category,
+                              'subject': 'Driver Care: $category',
+                              'message': msg,
+                            });
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text("Support ticket submitted to Admin team!"),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setSheetState(() => isSubmitting = false);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text("Failed to submit ticket: $e")),
+                              );
+                            }
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : Text(
+                          "Submit to Admin",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                ),
               ),
             ],
           ),

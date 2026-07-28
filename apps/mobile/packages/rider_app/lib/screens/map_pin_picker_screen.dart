@@ -297,7 +297,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                           ],
                         ),
                         // Offset so the pin tip aligns to the map centre
-                        const SizedBox(height: 46),
+                        const SizedBox(height: 23),
                       ],
                     ),
                   ),
