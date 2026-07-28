@@ -623,15 +623,53 @@ export async function adminOpsRoutes(server: FastifyInstance) {
     }
   });
 
+async function safeDeleteUsers(userIds: string[]) {
+  if (!userIds || userIds.length === 0) return 0;
+
+  try {
+    const trips = await prisma.trip.findMany({
+      where: { OR: [{ riderId: { in: userIds } }, { driverId: { in: userIds } }] },
+      select: { id: true },
+    });
+    const tripIds = trips.map((t) => t.id);
+    if (tripIds.length > 0) {
+      await (prisma as any).tripEvent?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
+      await (prisma as any).tripLocation?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
+      await (prisma as any).payment?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
+      await prisma.trip.deleteMany({ where: { id: { in: tripIds } } }).catch(() => {});
+    }
+  } catch (_) {}
+
+  try {
+    await (prisma as any).rideRequest?.deleteMany({ where: { riderId: { in: userIds } } }).catch(() => {});
+  } catch (_) {}
+
+  try {
+    await (prisma as any).rating?.deleteMany({
+      where: { OR: [{ riderId: { in: userIds } }, { driverId: { in: userIds } }] },
+    }).catch(() => {});
+  } catch (_) {}
+
+  try {
+    await (prisma as any).payment?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+    await (prisma as any).supportTicket?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+    await (prisma as any).driverPayout?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
+    await (prisma as any).earningsLedger?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
+    await (prisma as any).driverProfile?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
+    await (prisma as any).userDevice?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+  } catch (_) {}
+
+  const result = await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  return result.count;
+}
+
   // 8c. DELETE /api/admin/users/:userId - Delete single user
   server.delete('/api/admin/users/:userId', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       requireAdmin(request);
       const { userId } = request.params as { userId: string };
 
-      await prisma.driverProfile.deleteMany({ where: { driverId: userId } });
-      await prisma.supportTicket.deleteMany({ where: { userId } });
-      await prisma.user.delete({ where: { id: userId } });
+      await safeDeleteUsers([userId]);
 
       return reply.code(200).send({ status: 'success', message: 'User deleted successfully' });
     } catch (err: any) {
@@ -650,11 +688,9 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         return reply.code(400).send({ error: 'userIds array is required' });
       }
 
-      await prisma.driverProfile.deleteMany({ where: { driverId: { in: userIds } } });
-      await prisma.supportTicket.deleteMany({ where: { userId: { in: userIds } } });
-      const result = await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      const count = await safeDeleteUsers(userIds);
 
-      return reply.code(200).send({ status: 'success', message: `${result.count} users deleted successfully` });
+      return reply.code(200).send({ status: 'success', message: `${count} users deleted successfully` });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/bulk-delete');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
