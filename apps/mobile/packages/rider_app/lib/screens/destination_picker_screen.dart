@@ -10,6 +10,7 @@ import 'package:shared/shared.dart';
 
 import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
+import 'map_pin_picker_screen.dart';
 
 class OlaPrediction {
   final String description;
@@ -558,12 +559,259 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
           SecondaryButton(
             text: "Choose on Map",
             icon: const Icon(LucideIcons.map, size: 18, color: AppColors.primary),
-            onPressed: () {
-              _handleLocationSelected("Selected Custom Location", 26.8500, 80.9400);
-            },
+            onPressed: () => _showChooseOnMapSheet(context),
           ),
         ],
       ),
+    );
+  }
+
+  // ── Choose on Map bottom-sheet ──────────────────────────────────────────────
+  void _showChooseOnMapSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // handle bar
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'How do you want to pin?',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Move the map to drop a pin, or search first.',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Option 1 – Pin on Map
+                _MapOptionTile(
+                  icon: LucideIcons.mapPin,
+                  title: 'Pin on Map',
+                  subtitle: 'Drag the map to choose any location',
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    final confirmed = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => const MapPinPickerScreen(isPickup: false),
+                        fullscreenDialog: true,
+                      ),
+                    );
+                    if (confirmed == true && context.mounted) {
+                      final loc = ref.read(locationProvider);
+                      if (loc.destinationAddress != null) {
+                        ref.read(searchHistoryProvider.notifier)
+                            .addHistory(
+                              loc.destinationAddress!,
+                              loc.destLat!,
+                              loc.destLng!,
+                            );
+                        if (context.mounted) context.push('/ride-summary');
+                      }
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // Option 2 – Search & Pin
+                _MapOptionTile(
+                  icon: LucideIcons.search,
+                  title: 'Search & Pin',
+                  subtitle: 'Type an address, then confirm on map',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _openSearchAndPinSheet(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Opens a search-first sheet that, on selection, navigates to MapPinPickerScreen
+  /// with the map centered on the searched location.
+  void _openSearchAndPinSheet(BuildContext context) {
+    final ctrl = TextEditingController();
+    List<OlaPrediction> results = [];
+    bool loading = false;
+    Timer? timer;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx2, setSheetState) {
+            void search(String q) {
+              timer?.cancel();
+              timer = Timer(const Duration(milliseconds: 350), () async {
+                if (q.length < 3) {
+                  setSheetState(() { results = []; loading = false; });
+                  return;
+                }
+                setSheetState(() => loading = true);
+                try {
+                  const apiKey = '6ZPQI6AaSeXkgvIhqIQaxyEfscr8oXvgRTEpwPYj';
+                  final res = await http.get(
+                    Uri.parse('https://api.olamaps.io/places/v1/autocomplete'
+                        '?input=${Uri.encodeComponent(q)}'
+                        '&location=26.8500,80.9400&radius=50000'
+                        '&api_key=$apiKey'),
+                  ).timeout(const Duration(seconds: 5));
+                  if (res.statusCode == 200) {
+                    final data = jsonDecode(res.body);
+                    final preds = (data['predictions'] as List? ?? [])
+                        .map((p) => OlaPrediction.fromJson(p as Map<String, dynamic>))
+                        .toList();
+                    setSheetState(() { results = preds; loading = false; });
+                    return;
+                  }
+                } catch (_) {}
+                setSheetState(() => loading = false);
+              });
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20, right: 20, top: 16,
+                bottom: MediaQuery.of(ctx2).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40, height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.border,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: ctrl,
+                    autofocus: true,
+                    onChanged: search,
+                    style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Search for a place…',
+                      hintStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                      prefixIcon: Icon(LucideIcons.search, color: AppColors.textSecondary, size: 18),
+                      filled: true,
+                      fillColor: AppColors.surfaceCard,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: results.length,
+                      separatorBuilder: (_, __) => Divider(height: 1, color: AppColors.border),
+                      itemBuilder: (_, i) {
+                        final p = results[i];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(LucideIcons.mapPin, color: AppColors.textSecondary, size: 18),
+                          title: Text(
+                            p.title.isNotEmpty ? p.title : p.description,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            p.subtitle,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () async {
+                            Navigator.of(ctx2).pop();
+                            // Pre-set destination so map starts centered there
+                            ref.read(locationProvider.notifier)
+                                .setDestination(p.description, p.latitude, p.longitude);
+                            // Open map for final fine-tune
+                            final confirmed = await Navigator.of(context).push<bool>(
+                              MaterialPageRoute(
+                                builder: (_) => const MapPinPickerScreen(isPickup: false),
+                                fullscreenDialog: true,
+                              ),
+                            );
+                            if (confirmed == true && context.mounted) {
+                              final loc = ref.read(locationProvider);
+                              if (loc.destinationAddress != null) {
+                                ref.read(searchHistoryProvider.notifier)
+                                    .addHistory(
+                                      loc.destinationAddress!,
+                                      loc.destLat!,
+                                      loc.destLng!,
+                                    );
+                                if (context.mounted) context.push('/ride-summary');
+                              }
+                            }
+                          },
+                        );
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -603,6 +851,74 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
         overflow: TextOverflow.ellipsis,
       ),
       trailing: Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 16),
+    );
+  }
+}
+
+/// Reusable option tile for the "Choose on Map" bottom sheet.
+class _MapOptionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _MapOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: AppColors.primary, size: 20),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 18),
+          ],
+        ),
+      ),
     );
   }
 }
