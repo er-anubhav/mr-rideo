@@ -42,11 +42,7 @@ export async function tripRoutes(server: FastifyInstance) {
       let { pickupLat, pickupLng, dropoffLat, dropoffLng, cityId } = parsed.data;
 
       if (!cityId) {
-        if (config.ENABLE_DEFAULT_CITY && config.DEFAULT_CITY_ID) {
-          cityId = config.DEFAULT_CITY_ID;
-        } else {
-          return reply.code(400).send({ error: 'cityId is required' });
-        }
+        cityId = config.DEFAULT_CITY_ID || 'CITY_DELHI';
       }
 
       // Estimate prices for all vehicle types
@@ -100,11 +96,7 @@ export async function tripRoutes(server: FastifyInstance) {
       } = parsed.data;
 
       if (!cityId) {
-        if (config.ENABLE_DEFAULT_CITY && config.DEFAULT_CITY_ID) {
-          cityId = config.DEFAULT_CITY_ID;
-        } else {
-          return reply.code(400).send({ error: 'cityId is required' });
-        }
+        cityId = config.DEFAULT_CITY_ID || 'CITY_DELHI';
       }
 
       const user = (request as any).user;
