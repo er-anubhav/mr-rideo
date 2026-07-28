@@ -776,9 +776,12 @@ class ProfileScreen extends ConsumerWidget {
                   "Choose from Gallery",
                   style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
                 ),
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(sheetCtx);
-                  _uploadPhoto(context, ref, "Gallery");
+                  await Future.delayed(const Duration(milliseconds: 300));
+                  if (context.mounted) {
+                    _uploadPhoto(context, ref, "Gallery");
+                  }
                 },
               ),
               ListTile(
@@ -794,9 +797,12 @@ class ProfileScreen extends ConsumerWidget {
                   "Take a Photo",
                   style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
                 ),
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(sheetCtx);
-                  _uploadPhoto(context, ref, "Camera");
+                  await Future.delayed(const Duration(milliseconds: 300));
+                  if (context.mounted) {
+                    _uploadPhoto(context, ref, "Camera");
+                  }
                 },
               ),
 
@@ -819,29 +825,36 @@ class ProfileScreen extends ConsumerWidget {
 
       if (image == null) return; // User cancelled picker
 
-      final CroppedFile? cropped = await ImageCropper().cropImage(
-        sourcePath: image.path,
-        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Profile Photo',
-            toolbarColor: AppColors.surface,
-            toolbarWidgetColor: AppColors.textPrimary,
-            activeControlsWidgetColor: AppColors.primary,
-            initAspectRatio: CropAspectRatioPreset.square,
-            lockAspectRatio: true,
-            cropStyle: CropStyle.circle,
-          ),
-          IOSUiSettings(
-            title: 'Crop Profile Photo',
-            aspectRatioLockEnabled: true,
-            resetAspectRatioEnabled: false,
-            cropStyle: CropStyle.circle,
-          ),
-        ],
-      );
+      String imagePath = image.path;
+      try {
+        final CroppedFile? cropped = await ImageCropper().cropImage(
+          sourcePath: image.path,
+          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: 'Crop Profile Photo',
+              toolbarColor: AppColors.surface,
+              toolbarWidgetColor: AppColors.textPrimary,
+              activeControlsWidgetColor: AppColors.primary,
+              initAspectRatio: CropAspectRatioPreset.square,
+              lockAspectRatio: true,
+              cropStyle: CropStyle.circle,
+            ),
+            IOSUiSettings(
+              title: 'Crop Profile Photo',
+              aspectRatioLockEnabled: true,
+              resetAspectRatioEnabled: false,
+              cropStyle: CropStyle.circle,
+            ),
+          ],
+        );
 
-      if (cropped == null) return; // User cancelled cropping
+        if (cropped != null) {
+          imagePath = cropped.path;
+        }
+      } catch (cropErr) {
+        debugPrint('ImageCropper error caught: $cropErr');
+      }
 
       if (!context.mounted) return;
       BuildContext? dialogContext;
@@ -871,7 +884,7 @@ class ProfileScreen extends ConsumerWidget {
         },
       );
 
-      String newAvatarUrl = cropped.path;
+      String newAvatarUrl = imagePath;
       try {
         final response = await ApiClient().post('/profile/upload-url', {
           'contentType': 'image/jpeg',
@@ -883,7 +896,7 @@ class ProfileScreen extends ConsumerWidget {
           final String? publicUrl = response['publicUrl'];
 
           if (uploadUrl != null && uploadUrl.isNotEmpty) {
-            final bytes = await File(cropped.path).readAsBytes();
+            final bytes = await File(imagePath).readAsBytes();
             final putRes = await http.put(
               Uri.parse(uploadUrl),
               headers: {'Content-Type': 'image/jpeg'},
