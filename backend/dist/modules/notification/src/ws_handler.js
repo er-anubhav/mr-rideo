@@ -181,7 +181,13 @@ async function handleWebSocketConnection(connection, request) {
                 });
                 // Query matching engine for available drivers
                 const matchedDrivers = await matching_1.MatchingService.findDrivers(pickupLat, pickupLng, targetType);
-                if (matchedDrivers.length > 0) {
+                const nearbyCount = matchedDrivers.length;
+                // Immediately tell rider how many drivers are being notified
+                socket.send(JSON.stringify({
+                    type: 'drivers_notified',
+                    count: nearbyCount,
+                }));
+                if (nearbyCount > 0) {
                     const bestDriver = matchedDrivers[0];
                     // Use Pub/Sub to send dispatch request to driver across instances
                     await pubsub_service_1.PubSubService.publishToUser(bestDriver.id, {

@@ -27,8 +27,7 @@ const requestTripSchema = zod_1.z.object({
     cityId: zod_1.z.string().optional(),
 });
 async function tripRoutes(server) {
-    // Apply JWT verification middleware to all trip endpoints
-    server.addHook('preHandler', auth_1.verifyJwtMiddleware);
+    // Public Endpoint: Fare Estimation
     server.post('/api/trips/estimate', async (request, reply) => {
         try {
             const parsed = estimateSchema.safeParse(request.body);
@@ -37,23 +36,20 @@ async function tripRoutes(server) {
             }
             let { pickupLat, pickupLng, dropoffLat, dropoffLng, cityId } = parsed.data;
             if (!cityId) {
-                if (config_1.config.ENABLE_DEFAULT_CITY && config_1.config.DEFAULT_CITY_ID) {
-                    cityId = config_1.config.DEFAULT_CITY_ID;
-                }
-                else {
-                    return reply.code(400).send({ error: 'cityId is required' });
-                }
+                cityId = config_1.config.DEFAULT_CITY_ID || 'CITY_DELHI';
             }
-            // Estimate prices for all three vehicle types
+            // Estimate prices for all vehicle types
             const bikeEstimate = await pricing_1.PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'bike', cityId);
             const autoEstimate = await pricing_1.PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'auto', cityId);
             const cabEstimate = await pricing_1.PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'cab', cityId);
+            const cabXlEstimate = await pricing_1.PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'cab_xl', cityId);
             return reply.code(200).send({
                 status: 'success',
                 estimates: {
                     bike: bikeEstimate.estimatedFare,
                     auto: autoEstimate.estimatedFare,
                     cab: cabEstimate.estimatedFare,
+                    cab_xl: cabXlEstimate.estimatedFare,
                     distance: bikeEstimate.distanceKm,
                     durationMin: bikeEstimate.durationMin,
                     estimated: bikeEstimate.estimated,
@@ -66,6 +62,8 @@ async function tripRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
+    // Apply JWT verification middleware to protected endpoints below
+    server.addHook('preHandler', auth_1.verifyJwtMiddleware);
     server.post('/api/trips/request', {
         config: {
             rateLimit: {
@@ -81,12 +79,7 @@ async function tripRoutes(server) {
             }
             let { pickupLat, pickupLng, pickupAddress, dropoffLat, dropoffLng, dropoffAddress, vehicleType, cityId, } = parsed.data;
             if (!cityId) {
-                if (config_1.config.ENABLE_DEFAULT_CITY && config_1.config.DEFAULT_CITY_ID) {
-                    cityId = config_1.config.DEFAULT_CITY_ID;
-                }
-                else {
-                    return reply.code(400).send({ error: 'cityId is required' });
-                }
+                cityId = config_1.config.DEFAULT_CITY_ID || 'CITY_DELHI';
             }
             const user = request.user;
             // Calculate final estimated fare

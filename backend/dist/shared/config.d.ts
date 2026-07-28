@@ -10,6 +10,7 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_ACCESS_KEY_ID: z.ZodOptional<z.ZodString>;
     CLOUDFLARE_R2_SECRET_ACCESS_KEY: z.ZodOptional<z.ZodString>;
     CLOUDFLARE_R2_BUCKET_NAME: z.ZodOptional<z.ZodString>;
+    CLOUDFLARE_R2_PUBLIC_URL: z.ZodOptional<z.ZodString>;
     OLA_MAPS_API_KEY: z.ZodOptional<z.ZodString>;
     ENABLE_RATE_LIMIT: z.ZodEffects<z.ZodDefault<z.ZodBoolean>, boolean, unknown>;
     DEFAULT_CITY_ID: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -35,6 +36,7 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_ACCESS_KEY_ID?: string | undefined;
     CLOUDFLARE_R2_SECRET_ACCESS_KEY?: string | undefined;
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
+    CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
     FIREBASE_PROJECT_ID?: string | undefined;
     FIREBASE_CLIENT_EMAIL?: string | undefined;
@@ -50,6 +52,7 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_ACCESS_KEY_ID?: string | undefined;
     CLOUDFLARE_R2_SECRET_ACCESS_KEY?: string | undefined;
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
+    CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
     ENABLE_RATE_LIMIT?: unknown;
     DEFAULT_CITY_ID?: string | undefined;
@@ -76,6 +79,7 @@ export declare const config: {
     CLOUDFLARE_R2_ACCESS_KEY_ID?: string | undefined;
     CLOUDFLARE_R2_SECRET_ACCESS_KEY?: string | undefined;
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
+    CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
     FIREBASE_PROJECT_ID?: string | undefined;
     FIREBASE_CLIENT_EMAIL?: string | undefined;

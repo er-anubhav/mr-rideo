@@ -14,6 +14,7 @@ const configSchema = z.object({
   CLOUDFLARE_R2_ACCESS_KEY_ID: z.string().optional(),
   CLOUDFLARE_R2_SECRET_ACCESS_KEY: z.string().optional(),
   CLOUDFLARE_R2_BUCKET_NAME: z.string().optional(),
+  CLOUDFLARE_R2_PUBLIC_URL: z.string().optional(),
   OLA_MAPS_API_KEY: z.string().optional(),
 
   ENABLE_RATE_LIMIT: z.preprocess((val) => val !== 'false', z.boolean().default(true)),

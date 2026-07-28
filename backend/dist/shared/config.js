@@ -18,6 +18,7 @@ const configSchema = zod_1.z.object({
     CLOUDFLARE_R2_ACCESS_KEY_ID: zod_1.z.string().optional(),
     CLOUDFLARE_R2_SECRET_ACCESS_KEY: zod_1.z.string().optional(),
     CLOUDFLARE_R2_BUCKET_NAME: zod_1.z.string().optional(),
+    CLOUDFLARE_R2_PUBLIC_URL: zod_1.z.string().optional(),
     OLA_MAPS_API_KEY: zod_1.z.string().optional(),
     ENABLE_RATE_LIMIT: zod_1.z.preprocess((val) => val !== 'false', zod_1.z.boolean().default(true)),
     DEFAULT_CITY_ID: zod_1.z.string().optional().default('LKO'),

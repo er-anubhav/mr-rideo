@@ -20,11 +20,26 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
 }
 class PricingService {
     static async calculateFare(pickupLat, pickupLng, destLat, destLng, vehicleType, cityId) {
+        const vTypeLower = vehicleType.toLowerCase();
+        const vTypeUpper = vehicleType.toUpperCase();
+        const searchTypes = [vTypeLower, vTypeUpper, vehicleType];
+        if (vTypeLower === 'cab' || vTypeLower === 'sedan') {
+            searchTypes.push('CAB_ECONOMY', 'CAB', 'cab');
+        }
+        else if (vTypeLower === 'cab_xl' || vTypeLower === 'suv') {
+            searchTypes.push('CAB_PREMIUM', 'CAB_XL', 'cab_xl');
+        }
+        else if (vTypeLower === 'bike') {
+            searchTypes.push('BIKE', 'bike');
+        }
+        else if (vTypeLower === 'auto') {
+            searchTypes.push('AUTO', 'auto');
+        }
         // 1. Fetch DB pricing configuration
         let config = await prisma_1.prisma.cityConfig.findFirst({
             where: {
                 cityId: cityId,
-                vehicleType: vehicleType,
+                vehicleType: { in: searchTypes },
                 isActive: true,
             }
         });
@@ -41,6 +56,12 @@ class PricingService {
                     perKmRate = 10.0;
                     perMinRate = 1.5;
                     minimumFare = 40.0;
+                    break;
+                case 'cab_xl':
+                    baseFare = 85.0;
+                    perKmRate = 25.0;
+                    perMinRate = 4.0;
+                    minimumFare = 110.0;
                     break;
                 case 'cab':
                 case 'sedan':

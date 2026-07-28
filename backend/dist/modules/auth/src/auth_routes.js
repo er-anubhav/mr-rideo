@@ -74,7 +74,7 @@ async function authRoutes(server) {
     server.post('/api/auth/otp/request', {
         config: {
             rateLimit: {
-                max: 3,
+                max: 10,
                 timeWindow: '5 minutes',
             }
         }
