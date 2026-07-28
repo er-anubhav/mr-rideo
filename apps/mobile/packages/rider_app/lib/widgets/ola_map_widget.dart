@@ -330,7 +330,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         style: const TextStyle(
           color: Color(0xFF0F172A),
           fontSize: 13,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w300,
           letterSpacing: 0.5,
         ),
       ),

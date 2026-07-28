@@ -16,6 +16,8 @@ import '../screens/trip_summary_screen.dart';
 import '../screens/user_profile_screens.dart';
 import '../screens/trip_history_screen.dart';
 
+import '../widgets/location_gate.dart';
+
 class RiderShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
   final String location;
@@ -31,9 +33,10 @@ class RiderShellScaffold extends ConsumerWidget {
     ref.watch(themeProvider);
     final selectedIndex = navigationShell.currentIndex;
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: navigationShell,
+    return LocationGate(
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: navigationShell,
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -132,6 +135,7 @@ class RiderShellScaffold extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 
