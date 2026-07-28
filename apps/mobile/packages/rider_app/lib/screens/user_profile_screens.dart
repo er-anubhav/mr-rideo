@@ -1,9 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -1102,32 +1102,26 @@ class ProfileScreen extends ConsumerWidget {
 
       String newAvatarUrl = imagePath;
       try {
-        final response = await ApiClient().post('/profile/upload-url', {
+        final bytes = await File(imagePath).readAsBytes();
+        final base64Str = base64Encode(bytes);
+        final dataUri = 'data:image/jpeg;base64,$base64Str';
+
+        final response = await ApiClient().post('/profile/upload-avatar', {
+          'imageBase64': base64Str,
           'contentType': 'image/jpeg',
-          'fileExtension': 'jpg',
         });
 
-        if (response != null && response['status'] == 'success') {
-          final String? uploadUrl = response['uploadUrl'];
-          final String? publicUrl = response['publicUrl'];
-
-          if (uploadUrl != null && uploadUrl.isNotEmpty) {
-            final bytes = await File(imagePath).readAsBytes();
-            final putRes = await http.put(
-              Uri.parse(uploadUrl),
-              headers: {'Content-Type': 'image/jpeg'},
-              body: bytes,
-            );
-
-            if (putRes.statusCode == 200 || putRes.statusCode == 201) {
-              if (publicUrl != null && publicUrl.isNotEmpty) {
-                newAvatarUrl = publicUrl;
-              }
-            }
-          }
+        if (response != null && response['status'] == 'success' && response['avatarUrl'] != null) {
+          newAvatarUrl = response['avatarUrl'];
+        } else {
+          newAvatarUrl = dataUri;
         }
       } catch (uploadErr) {
-        debugPrint('R2 upload fallback to local: $uploadErr');
+        debugPrint('Avatar upload fallback to base64 dataUri: $uploadErr');
+        try {
+          final bytes = await File(imagePath).readAsBytes();
+          newAvatarUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        } catch (_) {}
       }
 
       ref.read(userProfileProvider.notifier).updateAvatarUrl(newAvatarUrl);
@@ -1163,6 +1157,13 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   ImageProvider _getAvatarImage(String url) {
+    if (url.startsWith('data:image') || url.startsWith('data:application')) {
+      try {
+        final commaIdx = url.indexOf(',');
+        final base64Data = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
+        return MemoryImage(base64Decode(base64Data));
+      } catch (_) {}
+    }
     if (url.startsWith('http://') || url.startsWith('https://')) {
       return NetworkImage(url);
     }

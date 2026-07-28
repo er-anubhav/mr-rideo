@@ -94,9 +94,38 @@ export async function userApiRoutes(server: FastifyInstance) {
           status: 'success',
           uploadUrl: null,
           publicUrl: null,
-          message: 'Cloudflare R2 is not configured. Using local image display.',
+          message: 'Cloudflare R2 is not configured. Using direct upload.',
         });
       }
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  server.post('/api/profile/upload-avatar', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const user = (request as any).user;
+      const { imageBase64, contentType = 'image/jpeg' } = (request.body as any) || {};
+
+      if (!imageBase64) {
+        return reply.code(400).send({ error: 'imageBase64 field is required' });
+      }
+
+      const dataUri = imageBase64.startsWith('data:')
+        ? imageBase64
+        : `data:${contentType};base64,${imageBase64}`;
+
+      await prisma.user.update({
+        where: { id: user.userId },
+        data: { avatarUrl: dataUri },
+      });
+
+      userAvatarStore.set(user.userId, dataUri);
+
+      return reply.code(200).send({
+        status: 'success',
+        avatarUrl: dataUri,
+      });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
     }
