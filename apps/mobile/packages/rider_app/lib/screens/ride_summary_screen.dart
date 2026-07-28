@@ -38,7 +38,6 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
     final defaultLng = currentLoc.value?.longitude ?? 80.9400;
 
     final routeMetricsAsync = ref.watch(routeMetricsProvider);
-    final isRoutingLoading = routeMetricsAsync.isLoading;
     final routeMetricsVal = routeMetricsAsync.value;
 
     final double distanceMeters = routeMetricsVal?.distanceMeters ?? 5000.0; // 5 km fallback
@@ -48,7 +47,9 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
     final double durationMins = durationSeconds / 60.0;
 
     final fareEstimateAsync = ref.watch(fareEstimateProvider);
-    final isEstimating = fareEstimateAsync.isLoading || isRoutingLoading;
+    // Smooth background updates: only show spinner on initial load when no estimate exists yet
+    final isEstimating = (fareEstimateAsync.isLoading && !fareEstimateAsync.hasValue) ||
+        (routeMetricsAsync.isLoading && !routeMetricsAsync.hasValue);
     final estimates = fareEstimateAsync.value;
 
     final bikePrice = (estimates?['bike'] as num?)?.toDouble() ?? (15.0 + distanceKm * 8.0);
@@ -337,6 +338,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                   PrimaryButton(
                     text: "Confirm ${vehicles[_selectedVehicleIndex]['name']}",
                     isLoading: isEstimating,
+                    height: 42,
                     onPressed: () {
                       final vehicle = vehicles[_selectedVehicleIndex];
                       final vehicleName = vehicle['name'] as String;
