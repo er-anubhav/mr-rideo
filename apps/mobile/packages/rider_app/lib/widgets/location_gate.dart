@@ -157,7 +157,7 @@ class _LocationGateState extends ConsumerState<LocationGate>
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 20,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -189,7 +189,7 @@ class _LocationGateState extends ConsumerState<LocationGate>
                     buttonText,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
