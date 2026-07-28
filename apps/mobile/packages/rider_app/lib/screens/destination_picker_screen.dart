@@ -609,7 +609,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                   'How do you want to pin?',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w400,
                     color: AppColors.textPrimary,
                   ),
                 ),
