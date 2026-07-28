@@ -24,7 +24,8 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
     // Filter trips
     final filteredTrips = allTrips.where((trip) {
       if (_selectedFilter == "All") return true;
-      return (trip['status'] as String).toLowerCase() == _selectedFilter.toLowerCase();
+      final status = (trip['status']?.toString() ?? '').toLowerCase();
+      return status == _selectedFilter.toLowerCase();
     }).toList();
 
     return Scaffold(
@@ -210,7 +211,9 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                trip['vehicleIcon'] as IconData,
+                (trip['vehicleIcon'] is IconData)
+                    ? (trip['vehicleIcon'] as IconData)
+                    : LucideIcons.car,
                 color: isCompleted ? AppColors.primary : AppColors.error,
                 size: 20,
               ),
@@ -222,7 +225,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    trip['date'] as String,
+                    trip['date']?.toString() ?? '',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: AppColors.textMuted,
@@ -244,7 +247,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          trip['pickup'] as String,
+                          trip['pickup']?.toString() ?? '',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -262,7 +265,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          trip['destination'] as String,
+                          trip['destination']?.toString() ?? '',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -282,7 +285,9 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  isCompleted ? "₹${(trip['price'] as double).toStringAsFixed(2)}" : "Cancelled",
+                  isCompleted
+                      ? "₹${((trip['price'] is num) ? (trip['price'] as num).toDouble() : 0.0).toStringAsFixed(2)}"
+                      : "Cancelled",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     color: isCompleted ? AppColors.textPrimary : AppColors.error,
@@ -298,7 +303,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    trip['status'] as String,
+                    trip['status']?.toString() ?? '',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 10,
                       color: isCompleted ? AppColors.success : AppColors.error,
@@ -358,7 +363,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                     ),
                   ),
                   Text(
-                    trip['id'] as String,
+                    trip['id']?.toString() ?? '',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: AppColors.textMuted,
@@ -382,7 +387,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            trip['pickup'] as String,
+                            trip['pickup']?.toString() ?? '',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
                               color: AppColors.textPrimary,
@@ -406,7 +411,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            trip['destination'] as String,
+                            trip['destination']?.toString() ?? '',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
                               color: AppColors.textPrimary,
@@ -440,7 +445,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          trip['driver'] as String,
+                          trip['driver']?.toString() ?? 'Driver',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14,
                             color: AppColors.textPrimary,
@@ -467,7 +472,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          trip['duration'] as String,
+                          trip['duration']?.toString() ?? '',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             color: AppColors.textPrimary,
@@ -475,7 +480,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          trip['distance'] as String,
+                          trip['distance']?.toString() ?? '',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -500,11 +505,14 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                         ),
                       ),
                       const Spacer(),
-                      ...List.generate(5, (i) => Icon(
-                        i < (trip['userRating'] as int) ? Icons.star : Icons.star_border,
-                        color: i < (trip['userRating'] as int) ? Colors.amber : AppColors.textMuted,
-                        size: 18,
-                      )),
+                      ...List.generate(5, (i) {
+                        final rating = (trip['userRating'] is num) ? (trip['userRating'] as num).toInt() : 0;
+                        return Icon(
+                          i < rating ? Icons.star : Icons.star_border,
+                          color: i < rating ? Colors.amber : AppColors.textMuted,
+                          size: 18,
+                        );
+                      }),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -521,10 +529,10 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              _buildReceiptRow("Base Fare & Distance", isCompleted ? "₹${(trip['price'] + trip['promoDiscount']).toStringAsFixed(2)}" : "₹0.00"),
+              _buildReceiptRow("Base Fare & Distance", isCompleted ? "₹${(((trip['price'] is num) ? (trip['price'] as num).toDouble() : 0.0) + ((trip['promoDiscount'] is num) ? (trip['promoDiscount'] as num).toDouble() : 0.0)).toStringAsFixed(2)}" : "₹0.00"),
               if (trip['promo'] != null) ...[
                 const SizedBox(height: 8),
-                _buildReceiptRow("Promo Applied (${trip['promo']})", "-₹${(trip['promoDiscount'] as double).toStringAsFixed(2)}", isPromo: true),
+                _buildReceiptRow("Promo Applied (${trip['promo']})", "-₹${((trip['promoDiscount'] is num) ? (trip['promoDiscount'] as num).toDouble() : 0.0).toStringAsFixed(2)}", isPromo: true),
               ],
               const SizedBox(height: 12),
               Row(
@@ -538,7 +546,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
                     ),
                   ),
                   Text(
-                    isCompleted ? "₹${(trip['price'] as double).toStringAsFixed(2)}" : "₹0.00",
+                    isCompleted ? "₹${((trip['price'] is num) ? (trip['price'] as num).toDouble() : 0.0).toStringAsFixed(2)}" : "₹0.00",
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       color: AppColors.textPrimary,

@@ -390,7 +390,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                vehicle['icon'] as IconData,
+                (vehicle['icon'] is IconData) ? (vehicle['icon'] as IconData) : LucideIcons.car,
                 color: AppColors.textPrimary,
                 size: 20,
               ),
