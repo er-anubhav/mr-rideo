@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -872,16 +873,32 @@ class ProfileScreen extends ConsumerWidget {
 
       String newAvatarUrl = cropped.path;
       try {
-        final response = await ApiClient().post('/kyc/upload-url', {
-          'docType': 'SELFIE',
+        final response = await ApiClient().post('/profile/upload-url', {
           'contentType': 'image/jpeg',
           'fileExtension': 'jpg',
         });
-        if (response != null && response['status'] == 'success' && response['uploadUrl'] != null) {
-          newAvatarUrl = response['uploadUrl'] as String;
+
+        if (response != null && response['status'] == 'success') {
+          final String? uploadUrl = response['uploadUrl'];
+          final String? publicUrl = response['publicUrl'];
+
+          if (uploadUrl != null && uploadUrl.isNotEmpty) {
+            final bytes = await File(cropped.path).readAsBytes();
+            final putRes = await http.put(
+              Uri.parse(uploadUrl),
+              headers: {'Content-Type': 'image/jpeg'},
+              body: bytes,
+            );
+
+            if (putRes.statusCode == 200 || putRes.statusCode == 201) {
+              if (publicUrl != null && publicUrl.isNotEmpty) {
+                newAvatarUrl = publicUrl;
+              }
+            }
+          }
         }
-      } catch (_) {
-        // Fallback to local file path
+      } catch (uploadErr) {
+        debugPrint('R2 upload fallback to local: $uploadErr');
       }
 
       ref.read(userProfileProvider.notifier).updateAvatarUrl(newAvatarUrl);

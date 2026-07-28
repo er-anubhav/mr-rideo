@@ -3,12 +3,15 @@ import { z } from 'zod';
 import { verifyJwtMiddleware } from './auth';
 import { logger } from '../shared/logger';
 import { prisma } from '../shared/prisma';
+import { R2Service } from './kyc/src/r2_service';
+import { config } from '../shared/config';
 
 // Auxiliary in-memory cache stores for transient search & session preferences
 const recentSearchesStore = new Map<string, any[]>();
 const walletStore = new Map<string, { balance: number; transactions: string[] }>();
 const paymentMethodsStore = new Map<string, any[]>();
 const sosContactsStore = new Map<string, any[]>();
+const userAvatarStore = new Map<string, string>();
 
 export async function userApiRoutes(server: FastifyInstance) {
   server.addHook('preHandler', verifyJwtMiddleware);
@@ -18,13 +21,14 @@ export async function userApiRoutes(server: FastifyInstance) {
     try {
       const user = (request as any).user;
       const dbUser = await prisma.user.findUnique({ where: { id: user.userId } });
+      const avatarUrl = userAvatarStore.get(user.userId) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
       return reply.code(200).send({
         status: 'success',
         name: dbUser?.name || user.name || 'Rider User',
         phone: dbUser?.phone || user.phone || '+91 98765 43210',
         email: dbUser?.email || 'user@mrrideo.com',
         rating: 4.9,
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
+        avatarUrl,
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -46,14 +50,52 @@ export async function userApiRoutes(server: FastifyInstance) {
         });
       } catch (_) {}
 
+      if (avatarUrl) {
+        userAvatarStore.set(user.userId, avatarUrl);
+      }
+
+      const finalAvatar = avatarUrl || userAvatarStore.get(user.userId) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
+
       return reply.code(200).send({
         status: 'success',
         name: name || updatedUser?.name || user.name || 'Rider User',
         phone: updatedUser?.phone || user.phone || '+91 98765 43210',
         email: email || updatedUser?.email || 'user@mrrideo.com',
         rating: 4.9,
-        avatarUrl: avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
+        avatarUrl: finalAvatar,
       });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  server.post('/api/profile/upload-url', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const user = (request as any).user;
+      const { contentType = 'image/jpeg', fileExtension = 'jpg' } = (request.body as any) || {};
+      const ext = fileExtension.replace(/^\./, '');
+      const objectKey = `avatars/${user.userId}/avatar_${Date.now()}.${ext}`;
+
+      try {
+        const uploadUrl = await R2Service.generatePresignedUploadUrl(objectKey, contentType);
+        const publicUrl = config.CLOUDFLARE_R2_PUBLIC_URL
+          ? `${config.CLOUDFLARE_R2_PUBLIC_URL}/${objectKey}`
+          : uploadUrl.split('?')[0];
+
+        return reply.code(200).send({
+          status: 'success',
+          uploadUrl,
+          publicUrl,
+          objectKey,
+        });
+      } catch (r2Err: any) {
+        return reply.code(200).send({
+          status: 'success',
+          uploadUrl: null,
+          publicUrl: null,
+          message: 'Cloudflare R2 is not configured. Using local image display.',
+        });
+      }
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
     }
