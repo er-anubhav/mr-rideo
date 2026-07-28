@@ -104,12 +104,14 @@ class MapPinPickerScreen extends ConsumerStatefulWidget {
   final bool isPickup;
   final double? initialLat;
   final double? initialLng;
+  final String? initialAddress; // pre-filled label from search
 
   const MapPinPickerScreen({
     super.key,
     this.isPickup = false,
     this.initialLat,
     this.initialLng,
+    this.initialAddress,
   });
 
   @override
@@ -140,6 +142,10 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
       widget.initialLat ?? current.value?.latitude ?? 26.8500,
       widget.initialLng ?? current.value?.longitude ?? 80.9400,
     );
+    // Pre-fill the address label if provided (e.g. from Search & Pin)
+    if (widget.initialAddress != null && widget.initialAddress!.isNotEmpty) {
+      _resolvedAddress = widget.initialAddress!;
+    }
     _loadStyle();
   }
 

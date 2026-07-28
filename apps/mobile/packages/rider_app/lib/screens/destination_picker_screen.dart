@@ -786,7 +786,12 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                             // Open map for final fine-tune
                             final confirmed = await Navigator.of(context).push<bool>(
                               MaterialPageRoute(
-                                builder: (_) => const MapPinPickerScreen(isPickup: false),
+                                builder: (_) => MapPinPickerScreen(
+                                  isPickup: false,
+                                  initialLat: p.latitude,
+                                  initialLng: p.longitude,
+                                  initialAddress: p.description,
+                                ),
                                 fullscreenDialog: true,
                               ),
                             );
