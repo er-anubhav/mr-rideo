@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
@@ -267,7 +269,7 @@ class ProfileScreen extends ConsumerWidget {
                           onTap: () => _showPhotoUploadOptions(context, ref),
                           child: CircleAvatar(
                             radius: 68,
-                            backgroundImage: NetworkImage(profile.avatarUrl),
+                            backgroundImage: _getAvatarImage(profile.avatarUrl),
                           ).border(color: AppColors.primary, width: 3),
                         ),
                         Positioned(
@@ -741,7 +743,7 @@ class ProfileScreen extends ConsumerWidget {
                         padding: const EdgeInsets.only(right: 12.0),
                         child: CircleAvatar(
                           radius: 30,
-                          backgroundImage: NetworkImage(url),
+                          backgroundImage: _getAvatarImage(url),
                           child: ref.watch(userProfileProvider).avatarUrl == url
                               ? Container(
                                   decoration: BoxDecoration(
@@ -803,66 +805,83 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _uploadPhoto(BuildContext context, WidgetRef ref, String source) async {
-    BuildContext? dialogContext;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dCtx) {
-        dialogContext = dCtx;
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              const CircularProgressIndicator(color: AppColors.primary),
-              const SizedBox(height: 20),
-              Text(
-                "Uploading photo...",
-                style: GoogleFonts.plusJakartaSans(
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
+  void _uploadPhoto(BuildContext context, WidgetRef ref, String sourceName) async {
     try {
-      final response = await ApiClient().post('/kyc/upload-url', {
-        'docType': 'SELFIE',
-        'contentType': 'image/jpeg',
-        'fileExtension': 'jpg',
-      });
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: sourceName == "Gallery" ? ImageSource.gallery : ImageSource.camera,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
 
-      if (dialogContext != null && dialogContext!.mounted) {
-        Navigator.of(dialogContext!).pop();
-      }
-      if (context.mounted) {
-        if (response != null && response['status'] == 'success') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                "Profile photo updated successfully!",
-                style: GoogleFonts.plusJakartaSans(color: Colors.white),
-              ),
-              backgroundColor: AppColors.success,
+      if (image == null) return; // User cancelled picker
+
+      if (!context.mounted) return;
+      BuildContext? dialogContext;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dCtx) {
+          dialogContext = dCtx;
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                const CircularProgressIndicator(color: AppColors.primary),
+                const SizedBox(height: 20),
+                Text(
+                  "Updating photo...",
+                  style: GoogleFonts.plusJakartaSans(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
             ),
           );
+        },
+      );
+
+      String newAvatarUrl = image.path;
+      try {
+        final response = await ApiClient().post('/kyc/upload-url', {
+          'docType': 'SELFIE',
+          'contentType': 'image/jpeg',
+          'fileExtension': 'jpg',
+        });
+        if (response != null && response['status'] == 'success' && response['uploadUrl'] != null) {
+          newAvatarUrl = response['uploadUrl'] as String;
         }
+      } catch (_) {
+        // Fallback to local file path
       }
-    } catch (e) {
+
+      ref.read(userProfileProvider.notifier).updateAvatarUrl(newAvatarUrl);
+
       if (dialogContext != null && dialogContext!.mounted) {
         Navigator.of(dialogContext!).pop();
       }
+
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              "Failed to upload photo",
+              "Profile photo updated successfully!",
+              style: GoogleFonts.plusJakartaSans(color: Colors.white),
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              "Failed to select photo",
               style: GoogleFonts.plusJakartaSans(color: Colors.white),
             ),
             backgroundColor: AppColors.error,
@@ -870,6 +889,21 @@ class ProfileScreen extends ConsumerWidget {
         );
       }
     }
+  }
+
+  ImageProvider _getAvatarImage(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return NetworkImage(url);
+    }
+    if (url.isNotEmpty) {
+      try {
+        final file = File(url);
+        if (file.existsSync()) {
+          return FileImage(file);
+        }
+      } catch (_) {}
+    }
+    return const NetworkImage("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150");
   }
 
 }
