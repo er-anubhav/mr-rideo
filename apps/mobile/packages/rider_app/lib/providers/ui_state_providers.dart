@@ -137,9 +137,16 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
       if (res != null && res is Map<String, dynamic>) {
         final profileData = res['data'] ?? res;
         final fetchedAvatar = profileData['avatarUrl'] ?? profileData['avatar'];
-        final finalAvatar = (fetchedAvatar != null && fetchedAvatar.toString().isNotEmpty)
-            ? fetchedAvatar.toString()
-            : state.avatarUrl;
+
+        final prefs = await SharedPreferences.getInstance();
+        final localAvatar = prefs.getString('saved_avatar_url');
+
+        String finalAvatar = state.avatarUrl;
+        if (fetchedAvatar != null && fetchedAvatar.toString().isNotEmpty) {
+          finalAvatar = fetchedAvatar.toString();
+        } else if (localAvatar != null && localAvatar.isNotEmpty) {
+          finalAvatar = localAvatar;
+        }
 
         state = UserProfile(
           name: profileData['name'] ?? profileData['fullName'] ?? state.name,
@@ -149,7 +156,6 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
         );
 
         if (finalAvatar.isNotEmpty) {
-          final prefs = await SharedPreferences.getInstance();
           await prefs.setString('saved_avatar_url', finalAvatar);
         }
       }

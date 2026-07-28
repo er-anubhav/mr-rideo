@@ -21,7 +21,7 @@ export async function userApiRoutes(server: FastifyInstance) {
     try {
       const user = (request as any).user;
       const dbUser = await prisma.user.findUnique({ where: { id: user.userId } });
-      const avatarUrl = (dbUser as any)?.avatarUrl || userAvatarStore.get(user.userId) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
+      const avatarUrl = (dbUser as any)?.avatarUrl || userAvatarStore.get(user.userId) || '';
       return reply.code(200).send({
         status: 'success',
         name: dbUser?.name || user.name || 'Rider User',
@@ -55,7 +55,7 @@ export async function userApiRoutes(server: FastifyInstance) {
         userAvatarStore.set(user.userId, avatarUrl);
       }
 
-      const finalAvatar = avatarUrl || (updatedUser as any)?.avatarUrl || userAvatarStore.get(user.userId) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb';
+      const finalAvatar = avatarUrl || (updatedUser as any)?.avatarUrl || userAvatarStore.get(user.userId) || '';
 
       return reply.code(200).send({
         status: 'success',
