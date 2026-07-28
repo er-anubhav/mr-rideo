@@ -90,36 +90,40 @@ class _LocationGateState extends ConsumerState<LocationGate>
 
   @override
   Widget build(BuildContext context) {
-    if (_checking) {
-      return widget.child;
+    Widget? blocker;
+
+    if (!_checking) {
+      if (!_serviceEnabled) {
+        blocker = _buildBlockerScreen(
+          icon: LucideIcons.mapPinOff,
+          title: 'Enable Location Services',
+          subtitle:
+              'Location / GPS services are turned off. Please turn on GPS to continue using Mr. Rideo.',
+          buttonText: 'Turn On GPS',
+          onPressed: _openLocationSettings,
+        );
+      } else if (_permission == LocationPermission.denied ||
+          _permission == LocationPermission.deniedForever) {
+        blocker = _buildBlockerScreen(
+          icon: LucideIcons.shieldAlert,
+          title: 'Location Permission Required',
+          subtitle:
+              'Mr. Rideo needs location access to find nearby rides and pick you up. Please grant location permission.',
+          buttonText: _permission == LocationPermission.deniedForever
+              ? 'Open App Settings'
+              : 'Allow Access',
+          onPressed: _requestPermission,
+        );
+      }
     }
 
-    if (!_serviceEnabled) {
-      return _buildBlockerScreen(
-        icon: LucideIcons.mapPinOff,
-        title: 'Enable Location Services',
-        subtitle:
-            'Location / GPS services are turned off. Please turn on GPS to continue using Mr. Rideo.',
-        buttonText: 'Turn On GPS',
-        onPressed: _openLocationSettings,
-      );
-    }
-
-    if (_permission == LocationPermission.denied ||
-        _permission == LocationPermission.deniedForever) {
-      return _buildBlockerScreen(
-        icon: LucideIcons.shieldAlert,
-        title: 'Location Permission Required',
-        subtitle:
-            'Mr. Rideo needs location access to find nearby rides and pick you up. Please grant location permission.',
-        buttonText: _permission == LocationPermission.deniedForever
-            ? 'Open App Settings'
-            : 'Allow Access',
-        onPressed: _requestPermission,
-      );
-    }
-
-    return widget.child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (blocker != null) blocker,
+      ],
+    );
   }
 
   Widget _buildBlockerScreen({
