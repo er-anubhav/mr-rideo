@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import {
-  Car, Bike, MapPin, RefreshCw, Clock, AlertCircle, CheckCircle2,
-  XCircle, Radio, Zap, Search, Cpu, Database, Star, Info
+  Car, MapPin, RefreshCw, Clock, AlertCircle, CheckCircle2,
+  XCircle, Radio, Search, Cpu, Database, Star, Info
 } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
