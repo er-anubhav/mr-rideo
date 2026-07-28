@@ -62,37 +62,42 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
           children: [
             const Spacer(),
 
-            // Pulsing Radar Circle Animation
-            Center(
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, child) {
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      _buildPulseRing(1.0 * _pulseController.value),
-                      _buildPulseRing(0.6 * _pulseController.value),
-                      _buildPulseRing(0.2 * _pulseController.value),
-                      // Brand motorbike icon center node
-                      Container(
-                        width: 88,
-                        height: 88,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
+            // Static container for Pulsing Radar Animation (prevents layout shift)
+            SizedBox(
+              width: 260,
+              height: 260,
+              child: Center(
+                child: AnimatedBuilder(
+                  animation: _pulseController,
+                  builder: (context, child) {
+                    return Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        _buildPulseRing(1.0 * _pulseController.value),
+                        _buildPulseRing(0.6 * _pulseController.value),
+                        _buildPulseRing(0.2 * _pulseController.value),
+                        // Brand motorbike icon center node
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.motorcycle,
+                            color: Colors.white,
+                            size: 38,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.motorcycle,
-                          color: Colors.white,
-                          size: 38,
-                        ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
-            const SizedBox(height: 48),
+            const SizedBox(height: 24),
 
             Text(
               "Finding your ride...",
