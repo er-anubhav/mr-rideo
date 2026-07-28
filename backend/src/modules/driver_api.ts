@@ -21,18 +21,24 @@ export async function driverApiRoutes(server: FastifyInstance) {
         include: { driverProfile: true },
       });
 
+      if (!dbUser) {
+        driverKycStore.delete(user.userId);
+        driverProfileStore.delete(user.userId);
+        return reply.code(401).send({ error: 'User account not found' });
+      }
+
       const storeProfile = driverProfileStore.get(user.userId) || {};
 
       return reply.code(200).send({
         status: 'success',
         driverId: user.userId,
-        name: dbUser?.name || user.name || storeProfile.name || 'Vikram Singh',
-        phone: dbUser?.phone || user.phone || '+91 98765 12345',
-        rating: 4.9,
-        vehicleMake: dbUser?.driverProfile?.vehicleMake || storeProfile.vehicleMake || 'Maruti',
-        vehicleModel: dbUser?.driverProfile?.vehicleModel || storeProfile.vehicleModel || 'Swift',
-        vehicleNumber: dbUser?.driverProfile?.licencePlate || storeProfile.vehicleNumber || 'UP32-AB-9999',
-        upiId: storeProfile.upiId || 'vikram@okaxis',
+        name: dbUser.name || user.name || storeProfile.name || '',
+        phone: dbUser.phone || user.phone || storeProfile.phone || '',
+        rating: storeProfile.rating ?? 5.0,
+        vehicleMake: dbUser.driverProfile?.vehicleMake || storeProfile.vehicleMake || '',
+        vehicleModel: dbUser.driverProfile?.vehicleModel || storeProfile.vehicleModel || '',
+        vehicleNumber: dbUser.driverProfile?.licencePlate || storeProfile.vehicleNumber || '',
+        upiId: dbUser.driverProfile?.upiId || storeProfile.upiId || '',
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -54,6 +60,17 @@ export async function driverApiRoutes(server: FastifyInstance) {
       };
       driverProfileStore.set(user.userId, updated);
 
+      // Also persist to DB if driverProfile exists
+      await prisma.driverProfile.updateMany({
+        where: { driverId: user.userId },
+        data: {
+          ...(body.vehicleMake ? { vehicleMake: body.vehicleMake } : {}),
+          ...(body.vehicleModel ? { vehicleModel: body.vehicleModel } : {}),
+          ...(body.vehicleNumber ? { licencePlate: body.vehicleNumber } : {}),
+          ...(body.upiId ? { upiId: body.upiId } : {}),
+        },
+      }).catch(() => {});
+
       return reply.code(200).send({
         status: 'success',
         driverId: user.userId,
@@ -68,18 +85,49 @@ export async function driverApiRoutes(server: FastifyInstance) {
   server.get('/api/driver/kyc/status', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const user = (request as any).user;
-      const kyc = driverKycStore.get(user.userId) || {
-        status: 'approved',
-        rcUploaded: true,
-        dlUploaded: true,
-        insuranceUploaded: true,
-        aadhaarUploaded: true,
-        submittedAt: new Date().toISOString(),
-      };
-      driverKycStore.set(user.userId, kyc);
+
+      // Verify user actually exists in DB
+      const dbUser = await prisma.user.findUnique({
+        where: { id: user.userId },
+        include: { driverProfile: true },
+      });
+
+      if (!dbUser) {
+        // User was deleted or doesn't exist -> Return 401 so mobile app clears token & logs out
+        driverKycStore.delete(user.userId);
+        driverProfileStore.delete(user.userId);
+        return reply.code(401).send({ error: 'User account not found' });
+      }
+
+      if (dbUser.driverProfile) {
+        const dbStatus = dbUser.driverProfile.kycStatus?.toUpperCase();
+        let statusStr = 'not_submitted';
+        if (dbStatus === 'APPROVED') statusStr = 'approved';
+        else if (dbStatus === 'REJECTED') statusStr = 'rejected';
+        else if (dbStatus === 'PENDING') statusStr = 'under_review';
+
+        return reply.code(200).send({
+          status: 'success',
+          kyc: {
+            status: statusStr,
+          },
+        });
+      }
+
+      // Fallback to in-memory store ONLY if user exists in DB
+      const kyc = driverKycStore.get(user.userId);
+      if (kyc && kyc.status) {
+        return reply.code(200).send({
+          status: 'success',
+          kyc,
+        });
+      }
+
       return reply.code(200).send({
         status: 'success',
-        kyc,
+        kyc: {
+          status: 'not_submitted',
+        },
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -91,15 +139,31 @@ export async function driverApiRoutes(server: FastifyInstance) {
       const user = (request as any).user;
       const body = (request.body as any) || {};
 
+      // Upsert in DB so admin dashboard and kyc status endpoint both see PENDING
+      await prisma.driverProfile.upsert({
+        where: { driverId: user.userId },
+        update: {
+          kycStatus: 'PENDING',
+          ...(body.vehicleType ? { vehicleType: body.vehicleType } : {}),
+          ...(body.vehicleMake ? { vehicleMake: body.vehicleMake } : {}),
+          ...(body.vehicleModel ? { vehicleModel: body.vehicleModel } : {}),
+          ...(body.vehicleNumber ? { licencePlate: body.vehicleNumber } : {}),
+        },
+        create: {
+          driverId: user.userId,
+          vehicleType: body.vehicleType || 'cab',
+          vehicleMake: body.vehicleMake || '',
+          vehicleModel: body.vehicleModel || '',
+          licencePlate: body.vehicleNumber || '',
+          kycStatus: 'PENDING',
+        },
+      });
+
       const kycData = {
         status: 'under_review',
         vehicleMake: body.vehicleMake,
         vehicleModel: body.vehicleModel,
         vehicleNumber: body.vehicleNumber,
-        rcDocumentUrl: body.rcDocumentUrl || 'rc_doc.pdf',
-        dlDocumentUrl: body.dlDocumentUrl || 'dl_doc.pdf',
-        insuranceDocumentUrl: body.insuranceDocumentUrl || 'insurance_doc.pdf',
-        aadhaarDocumentUrl: body.aadhaarDocumentUrl || 'aadhaar_doc.pdf',
         submittedAt: new Date().toISOString(),
       };
       driverKycStore.set(user.userId, kycData);

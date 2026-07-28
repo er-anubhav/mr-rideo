@@ -106,21 +106,7 @@ export class AuthService {
       });
     }
 
-    // Auto-approve DriverProfile for DRIVER role so driver can instantly go online
-    if (role === 'DRIVER') {
-      await prisma.driverProfile.upsert({
-        where: { driverId: user.id },
-        update: { kycStatus: 'APPROVED' },
-        create: {
-          driverId: user.id,
-          vehicleType: 'Sedan',
-          vehicleMake: 'Tata',
-          vehicleModel: 'Tigor EV',
-          licencePlate: 'DL01TEST99',
-          kycStatus: 'APPROVED',
-        },
-      });
-    }
+
 
     const payload: UserPayload = {
       userId: user.id,

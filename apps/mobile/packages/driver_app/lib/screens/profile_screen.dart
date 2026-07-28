@@ -147,7 +147,7 @@ class ProfileScreen extends ConsumerWidget {
                   "HELP & CUSTOMER CARE",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w400,
                     color: Colors.white,
                   ),
                 ),
@@ -223,7 +223,7 @@ class ProfileScreen extends ConsumerWidget {
                     "Driver Customer Care",
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w400,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -242,7 +242,7 @@ class ProfileScreen extends ConsumerWidget {
                 "Issue Category",
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w400,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -340,7 +340,7 @@ class ProfileScreen extends ConsumerWidget {
                           "Submit to Admin",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                             color: Colors.white,
                           ),
                         ),

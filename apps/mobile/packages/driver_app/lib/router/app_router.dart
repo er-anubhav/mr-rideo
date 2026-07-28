@@ -13,6 +13,7 @@ import '../screens/trip_active_screen.dart';
 import '../screens/trip_end_screen.dart';
 import '../screens/earnings_screen.dart';
 import '../screens/profile_screen.dart';
+import '../screens/location_permission_screen.dart';
 
 class DriverShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -213,6 +214,12 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/auth/kyc-pending',
       builder: (context, state) => const KycPendingScreen(),
+    ),
+    GoRoute(
+      path: '/location-permission',
+      builder: (context, state) => LocationPermissionScreen(
+        nextRoute: state.extra as String? ?? '/home',
+      ),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) => DriverShellScaffold(

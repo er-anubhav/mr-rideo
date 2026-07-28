@@ -22,15 +22,20 @@ export class KycService {
   }
 
   public static async getKycStatus(driverId: string): Promise<{
-    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    status: 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
     documents: Array<{ type: string; status: string; s3Key: string }>;
   }> {
+    const user = await prisma.user.findUnique({ where: { id: driverId } });
+    if (!user) {
+      throw new Error('User not found');
+    }
+
     const driverProfile = await prisma.driverProfile.findUnique({
       where: { driverId },
     });
 
     if (!driverProfile) {
-      return { status: 'PENDING', documents: [] };
+      return { status: 'NOT_SUBMITTED', documents: [] };
     }
 
     // Documents are on User, not DriverProfile — query separately

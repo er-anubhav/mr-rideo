@@ -58,7 +58,7 @@ class EarningsScreen extends ConsumerWidget {
                       "₹${state.earnings.toStringAsFixed(2)}",
                       style: GoogleFonts.outfit(
                         fontSize: 38,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
                         letterSpacing: -0.5,
                         color: AppColors.textPrimary,
                       ),

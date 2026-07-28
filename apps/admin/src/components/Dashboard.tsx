@@ -163,8 +163,8 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<KycResponse>(`${API_BASE}/kyc/pending`, authHeader);
-      setKycData(res.data);
+      const res = await axios.get<{ status: string; data: KycResponse }>(`${API_BASE}/kyc/pending`, authHeader);
+      setKycData(res.data.data);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
     }

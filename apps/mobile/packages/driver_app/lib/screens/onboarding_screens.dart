@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,10 +41,57 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final token = await ApiClient().getToken();
     FlutterNativeSplash.remove();
     if (!mounted) return;
-    if (token != null && token.isNotEmpty) {
-      context.go('/home');
-    } else {
+
+    if (token == null || token.isEmpty) {
       context.go('/auth/phone');
+      return;
+    }
+
+    try {
+      // Validate account token & fetch driver KYC status
+      final kycResponse = await ApiClient().get('/driver/kyc/status');
+      final kycStatus = kycResponse?['kyc']?['status'] as String?;
+
+      String targetRoute;
+      if (kycStatus == 'approved') {
+        targetRoute = '/home';
+      } else if (kycStatus == 'under_review' || kycStatus == 'pending' || kycStatus == 'rejected') {
+        targetRoute = '/auth/kyc-pending';
+      } else {
+        // 'not_submitted' or brand new account
+        targetRoute = '/auth/vehicle';
+      }
+
+      // Check location permission & service before proceeding
+      if (await _isLocationReady()) {
+        context.go(targetRoute);
+      } else {
+        context.go('/location-permission', extra: targetRoute);
+      }
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        // Invalid/expired token or account deleted -> redirect to phone login
+        await ApiClient().clearToken();
+        if (mounted) context.go('/auth/phone');
+      } else {
+        // Server unreachable or connection error -> default to phone login for safety
+        if (mounted) context.go('/auth/phone');
+      }
+    } catch (_) {
+      if (mounted) context.go('/auth/phone');
+    }
+  }
+
+  Future<bool> _isLocationReady() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return false;
+
+      final permission = await Geolocator.checkPermission();
+      return permission == LocationPermission.always ||
+          permission == LocationPermission.whileInUse;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -413,9 +461,16 @@ class VehicleDetailsScreen extends ConsumerStatefulWidget {
 
 class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
   final _formKey = GlobalKey<FormState>();
+  String _selectedVehicleType = 'cab';
   final TextEditingController _makeController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   final TextEditingController _numberController = TextEditingController();
+
+  final List<Map<String, String>> _vehicleTypes = [
+    {'label': 'Cab (Car / Taxi)', 'value': 'cab'},
+    {'label': 'Auto (Auto Rickshaw)', 'value': 'auto'},
+    {'label': 'Bike (Motorcycle / Scooter)', 'value': 'bike'},
+  ];
 
   @override
   void dispose() {
@@ -428,6 +483,7 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
   void _submit() {
     if (_formKey.currentState!.validate()) {
       ref.read(driverStateProvider.notifier).setVehicleDetails(
+            _selectedVehicleType,
             _makeController.text.trim(),
             _modelController.text.trim(),
             _numberController.text.trim().toUpperCase(),
@@ -465,14 +521,41 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
                   "Provide the registered details of the vehicle you will operate.",
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                DropdownButtonFormField<String>(
+                  value: _selectedVehicleType,
+                  dropdownColor: AppColors.surface,
+                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: "Vehicle Category",
+                    labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                    prefixIcon: Icon(LucideIcons.car, size: 20, color: AppColors.textMuted),
+                  ),
+                  items: _vehicleTypes.map((item) {
+                    return DropdownMenuItem<String>(
+                      value: item['value'],
+                      child: Text(
+                        item['label']!,
+                        style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _selectedVehicleType = val;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _makeController,
                   validator: (value) => value == null || value.trim().isEmpty ? 'Enter manufacturer' : null,
                   style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
                   decoration: InputDecoration(
                     hintText: "Vehicle Brand (e.g. Maruti Suzuki, Tata)",
-                    prefixIcon: Icon(LucideIcons.car, size: 20, color: AppColors.textMuted),
+                    prefixIcon: Icon(LucideIcons.truck, size: 20, color: AppColors.textMuted),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -755,86 +838,305 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 }
 
 // 6. KYC Pending Screen
-class KycPendingScreen extends ConsumerWidget {
+class KycPendingScreen extends ConsumerStatefulWidget {
   const KycPendingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<KycPendingScreen> createState() => _KycPendingScreenState();
+}
+
+class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat(reverse: true);
+    _pulseAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(driverStateProvider);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Spacer(),
+              const SizedBox(height: 40),
+
+              // Animated pulsing status indicator
+              AnimatedBuilder(
+                animation: _pulseAnimation,
+                builder: (context, child) {
+                  return Container(
+                    width: 100,
+                    height: 100,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.warning.withValues(alpha: 0.08),
+                      border: Border.all(
+                        color: AppColors.warning.withValues(
+                          alpha: _pulseAnimation.value * 0.4,
+                        ),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.warning.withValues(
+                            alpha: _pulseAnimation.value * 0.15,
+                          ),
+                          blurRadius: 24,
+                          spreadRadius: 4,
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      LucideIcons.shieldCheck,
+                      size: 42,
+                      color: AppColors.warning,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 28),
+
+              // Status badge
               Container(
-                width: 80,
-                height: 80,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF332001),
-                  shape: BoxShape.circle,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                child: Icon(
-                  LucideIcons.clock,
-                  size: 40,
-                  color: AppColors.warning,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                "KYC Verification Pending",
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                "Our administrative desk is checking your uploaded credentials. Usually this takes up to 24 hours.",
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 32),
-              
-              GlassCard(
-                borderRadius: 16,
-                child: Column(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _buildMetaRow("Vehicle Info", "${state.vehicleMake} ${state.vehicleModel}"),
-                    Divider(color: AppColors.border, height: 24),
-                    _buildMetaRow("License Plate", state.vehicleNumber ?? "UP32-AB-9999"),
-                    Divider(color: AppColors.border, height: 24),
-                    _buildMetaRow("Document Review", "In Queue"),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: AppColors.warning,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      "Under Review",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.warning,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              
-              const Spacer(),
-              
-              // Dev Bypass approve button
-              ElevatedButton(
-                onPressed: () {
-                  ref.read(driverStateProvider.notifier).approveKyc();
-                  context.go('/home');
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.success,
-                  foregroundColor: Colors.white,
+              const SizedBox(height: 20),
+
+              Text(
+                "Verification in Progress",
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.5,
                 ),
-                child: const Text("Dev Auto-Approve Verification"),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  "We're reviewing your documents and credentials. This usually takes up to 24 hours.",
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 36),
+
+              // Vehicle Info Card
+              GlassCard(
+                borderRadius: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            LucideIcons.car,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          "Vehicle Details",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _buildInfoRow(
+                      LucideIcons.truck,
+                      "Vehicle",
+                      "${state.vehicleMake} ${state.vehicleModel}",
+                    ),
+                    Divider(color: AppColors.border, height: 20),
+                    _buildInfoRow(
+                      LucideIcons.hash,
+                      "License Plate",
+                      state.vehicleNumber ?? "—",
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Verification Steps Timeline
+              GlassCard(
+                borderRadius: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.success.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            LucideIcons.listChecks,
+                            size: 18,
+                            color: AppColors.success,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          "Verification Progress",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w400,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    _buildTimelineStep(
+                      icon: LucideIcons.upload,
+                      title: "Documents Uploaded",
+                      subtitle: "All documents received",
+                      isCompleted: true,
+                      isLast: false,
+                    ),
+                    _buildTimelineStep(
+                      icon: LucideIcons.scan,
+                      title: "Identity Verification",
+                      subtitle: "Checking your credentials",
+                      isCompleted: false,
+                      isActive: true,
+                      isLast: false,
+                    ),
+                    _buildTimelineStep(
+                      icon: LucideIcons.checkCircle,
+                      title: "Final Approval",
+                      subtitle: "Admin review & activation",
+                      isCompleted: false,
+                      isLast: true,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Help Card
+              GlassCard(
+                borderRadius: 16,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        LucideIcons.helpCircle,
+                        size: 20,
+                        color: Color(0xFF3B82F6),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Need Help?",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            "Contact support if your verification takes longer than expected.",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 18,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 40),
             ],
           ),
         ),
@@ -842,25 +1144,115 @@ class KycPendingScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildMetaRow(String label, String value) {
+  Widget _buildInfoRow(IconData icon, String label, String value) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            color: AppColors.textSecondary,
+        Icon(icon, size: 16, color: AppColors.textMuted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
         Text(
           value,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 14,
+            fontWeight: FontWeight.w400,
             color: AppColors.textPrimary,
           ),
         ),
       ],
     );
   }
+
+  Widget _buildTimelineStep({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isCompleted,
+    bool isActive = false,
+    required bool isLast,
+  }) {
+    final Color stepColor = isCompleted
+        ? AppColors.success
+        : isActive
+            ? AppColors.warning
+            : AppColors.textMuted.withValues(alpha: 0.4);
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Timeline connector
+          SizedBox(
+            width: 32,
+            child: Column(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: stepColor.withValues(alpha: isCompleted || isActive ? 0.15 : 0.08),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: stepColor, width: 1.5),
+                  ),
+                  child: Icon(
+                    isCompleted ? LucideIcons.check : icon,
+                    size: 14,
+                    color: stepColor,
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: isCompleted
+                          ? AppColors.success.withValues(alpha: 0.3)
+                          : AppColors.border,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          // Step content
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: isCompleted || isActive
+                          ? AppColors.textPrimary
+                          : AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+

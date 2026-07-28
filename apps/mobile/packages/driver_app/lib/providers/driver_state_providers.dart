@@ -38,6 +38,7 @@ class DriverState {
   final KycStatus kycStatus;
   
   // KYC Info
+  final String? vehicleType;
   final String? vehicleMake;
   final String? vehicleModel;
   final String? vehicleNumber;
@@ -77,6 +78,7 @@ class DriverState {
   DriverState({
     required this.dutyStatus,
     required this.kycStatus,
+    this.vehicleType,
     this.vehicleMake,
     this.vehicleModel,
     this.vehicleNumber,
@@ -109,6 +111,7 @@ class DriverState {
   DriverState copyWith({
     DriverDutyStatus? dutyStatus,
     KycStatus? kycStatus,
+    String? vehicleType,
     String? vehicleMake,
     String? vehicleModel,
     String? vehicleNumber,
@@ -142,6 +145,7 @@ class DriverState {
     return DriverState(
       dutyStatus: dutyStatus ?? this.dutyStatus,
       kycStatus: kycStatus ?? this.kycStatus,
+      vehicleType: vehicleType ?? this.vehicleType,
       vehicleMake: vehicleMake ?? this.vehicleMake,
       vehicleModel: vehicleModel ?? this.vehicleModel,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
@@ -268,6 +272,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       if (response != null && response['status'] == 'success' && response['profile'] != null) {
         final profile = response['profile'];
         state = state.copyWith(
+          vehicleType: profile['vehicleType'] as String?,
           vehicleMake: profile['vehicleMake'] as String?,
           vehicleModel: profile['vehicleModel'] as String?,
           vehicleNumber: profile['vehicleNumber'] as String?,
@@ -280,14 +285,16 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  void setVehicleDetails(String make, String model, String number) {
+  void setVehicleDetails(String type, String make, String model, String number) {
     state = state.copyWith(
+      vehicleType: type,
       vehicleMake: make,
       vehicleModel: model,
       vehicleNumber: number,
       kycStatus: KycStatus.docsPending,
     );
     ApiClient().put('/driver/profile', {
+      'vehicleType': type,
       'vehicleMake': make,
       'vehicleModel': model,
       'vehicleNumber': number,
@@ -300,6 +307,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     );
     try {
       await ApiClient().post('/driver/kyc/documents', {
+        'vehicleType': state.vehicleType,
         'vehicleMake': state.vehicleMake,
         'vehicleModel': state.vehicleModel,
         'vehicleNumber': state.vehicleNumber,
