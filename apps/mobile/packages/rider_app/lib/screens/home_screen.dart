@@ -15,9 +15,16 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(themeProvider); // rebuild when theme changes so AppColors re-evaluates
+    final themeMode = ref.watch(themeProvider); // rebuild when theme changes so AppColors re-evaluates
+    final isDark = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && AppColors.isDark);
+    final chipBorderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : AppColors.border;
+
     final profile = ref.watch(userProfileProvider);
     final wallet = ref.watch(walletProvider);
+    final location = ref.watch(locationProvider);
     final history = ref.watch(searchHistoryProvider);
     final bookmarks = ref.watch(bookmarksProvider);
 
@@ -43,30 +50,39 @@ class HomeScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Menu Button
-                    Builder(
-                      builder: (context) {
-                        return GestureDetector(
-                          onTap: () {
-                            Scaffold.of(context).openDrawer();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black38,
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                )
-                              ],
+                    // Location Badge
+                    GestureDetector(
+                      onTap: () => context.push('/destination-picker'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: chipBorderColor, width: 1.5),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(LucideIcons.mapPin, color: AppColors.primary, size: 18),
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 140),
+                              child: Text(
+                                location.pickupAddress.isNotEmpty ? location.pickupAddress : "Current Location",
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            child: Icon(LucideIcons.menu, color: AppColors.textPrimary, size: 22),
-                          ),
-                        );
-                      }
+                            const SizedBox(width: 4),
+                            Icon(LucideIcons.chevronDown, color: AppColors.textSecondary, size: 16),
+                          ],
+                        ),
+                      ),
                     ),
 
                     // Wallet Badge & Avatar
@@ -80,13 +96,7 @@ class HomeScreen extends ConsumerWidget {
                             decoration: BoxDecoration(
                               color: AppColors.surface,
                               borderRadius: BorderRadius.circular(20),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black38,
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                )
-                              ],
+                              border: Border.all(color: chipBorderColor, width: 1.5),
                             ),
                             child: Row(
                               children: [
@@ -100,30 +110,6 @@ class HomeScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Profile Avatar
-                        GestureDetector(
-                          onTap: () => context.push('/profile'),
-                          child: Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.primary, width: 2),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black38,
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                              image: DecorationImage(
-                                image: NetworkImage(profile.avatarUrl),
-                                fit: BoxFit.cover,
-                              ),
                             ),
                           ),
                         ),
@@ -142,14 +128,14 @@ class HomeScreen extends ConsumerWidget {
             bottom: 0,
             child: Container(
               padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 16,
-                bottom: MediaQuery.of(context).padding.bottom + 12,
+                left: 16,
+                right: 16,
+                top: 10,
+                bottom: MediaQuery.of(context).padding.bottom + 6,
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.only(
+                borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(24),
                   topRight: Radius.circular(24),
                 ),
@@ -161,25 +147,36 @@ class HomeScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+
                   // Greeting
                   Text(
                     "Hello, ${profile.name.split(' ')[0]} 👋",
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.w400,
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     "Where are you going?",
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 20,
+                      fontSize: 18,
                       letterSpacing: -0.5,
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // Search Bar Pill
                   GestureDetector(
@@ -187,41 +184,41 @@ class HomeScreen extends ConsumerWidget {
                       context.push('/destination-picker');
                     },
                     child: Container(
-                      height: 50,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Row(
                         children: [
-                          Icon(LucideIcons.search, color: AppColors.textPrimary, size: 20),
-                          const SizedBox(width: 12),
+                          Icon(LucideIcons.search, color: AppColors.textPrimary, size: 18),
+                          const SizedBox(width: 10),
                           Text(
                             "Enter Destination...",
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 15,
+                              fontSize: 14,
                               color: AppColors.textMuted,
                               fontWeight: FontWeight.w400,
                             ),
                           ),
                           const Spacer(),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: Row(
                               children: [
-                                Icon(LucideIcons.clock, size: 12, color: AppColors.textSecondary),
+                                Icon(LucideIcons.clock, size: 11, color: AppColors.textSecondary),
                                 const SizedBox(width: 4),
                                 Text(
                                   "Now",
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: AppColors.textSecondary,
                                   ),
                                 ),
@@ -232,7 +229,7 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // Saved Places (Bookmarks + Common Tag Buttons)
                   SizedBox(
@@ -454,11 +451,10 @@ class HomeScreen extends ConsumerWidget {
                               ref.read(searchHistoryProvider.notifier).removeHistory(item.address);
                             },
                           ),
-                          Divider(color: AppColors.border, height: 1),
                         ],
                       );
                     }),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 2),
                   ],
 
                   // ── Refer & Earn Banner ───────────────────────────────
@@ -471,70 +467,6 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
 
-      // Left Drawer navigation
-      drawer: Drawer(
-        backgroundColor: AppColors.surface,
-        child: Column(
-          children: [
-            UserAccountsDrawerHeader(
-              decoration: const BoxDecoration(color: AppColors.primary),
-              currentAccountPicture: CircleAvatar(
-                backgroundImage: NetworkImage(profile.avatarUrl),
-              ),
-              accountName: Text(
-                profile.name,
-                style: GoogleFonts.plusJakartaSans(),
-              ),
-              accountEmail: Text(
-                profile.phone,
-                style: GoogleFonts.plusJakartaSans(),
-              ),
-            ),
-            ListTile(
-              leading: Icon(LucideIcons.wallet, color: AppColors.textPrimary),
-              title: const Text("Wallet"),
-              onTap: () {
-                context.pop();
-                context.push('/wallet');
-              },
-            ),
-            ListTile(
-              leading: Icon(LucideIcons.history, color: AppColors.textPrimary),
-              title: const Text("Your Trips"),
-              onTap: () {
-                context.pop();
-                context.push('/history');
-              },
-            ),
-            ListTile(
-              leading: Icon(LucideIcons.settings, color: AppColors.textPrimary),
-              title: const Text("Settings"),
-              onTap: () {
-                context.pop();
-                context.push('/profile');
-              },
-            ),
-
-            const Spacer(),
-            Divider(color: AppColors.border, height: 1),
-            ListTile(
-              leading: Icon(LucideIcons.logOut, color: AppColors.error),
-              title: Text(
-                "Logout",
-                style: GoogleFonts.plusJakartaSans(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.w300,
-                ),
-              ),
-              onTap: () {
-                context.pop();
-                context.go('/auth/phone');
-              },
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
     );
   }
 
@@ -745,10 +677,10 @@ class _PremiumDarkMapWidgetState extends ConsumerState<PremiumDarkMapWidget> {
     return OlaMapWidget(
       centerLat: userPosition?.latitude,
       centerLng: userPosition?.longitude,
-      zoom: 14.0,
+      zoom: 16.0,
       nearbyDrivers: nearbyDrivers,
       isDark: isDark,
-      locationButtonTop: 128.0,
+      locationButtonTop: 160.0,
     );
   }
 }
@@ -848,8 +780,8 @@ class _ReferEarnBanner extends ConsumerWidget {
         : const [Color(0xFF6D0FA5), Color(0xFF9B31E8), Color(0xFFBB6BD9)];
 
     final shadowColor = isDark
-        ? Colors.black.withValues(alpha: 0.5)
-        : const Color(0xFF6D0FA5).withValues(alpha: 0.35);
+        ? Colors.black.withValues(alpha: 0.25)
+        : const Color(0xFF6D0FA5).withValues(alpha: 0.15);
 
     final borderColor = isDark
         ? const Color(0xFF9B31E8).withValues(alpha: 0.35)
@@ -872,6 +804,7 @@ class _ReferEarnBanner extends ConsumerWidget {
         // TODO: Navigate to referral screen or show share sheet
       },
       child: Container(
+        margin: const EdgeInsets.only(left: 4, right: 4, top: 4, bottom: 0),
         width: double.infinity,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
@@ -884,8 +817,8 @@ class _ReferEarnBanner extends ConsumerWidget {
           boxShadow: [
             BoxShadow(
               color: shadowColor,
-              blurRadius: 16,
-              offset: const Offset(0, 6),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
           ],
         ),

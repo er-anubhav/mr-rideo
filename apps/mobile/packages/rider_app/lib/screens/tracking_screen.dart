@@ -361,7 +361,7 @@ class TrackingScreen extends ConsumerWidget {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         image: DecorationImage(
-                          image: NetworkImage("https://images.unsplash.com/photo-1500648767791-00dcc994a43e"),
+                          image: NetworkImage("https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80"),
                           fit: BoxFit.cover,
                         ),
                       ),

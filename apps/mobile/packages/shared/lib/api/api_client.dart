@@ -1,8 +1,16 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+
+class ApiException implements Exception {
+  final String message;
+  final int statusCode;
+
+  ApiException(this.message, {this.statusCode = 500});
+
+  @override
+  String toString() => message;
+}
 
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
@@ -17,7 +25,6 @@ class ApiClient {
     // Production Server IP
     return 'http://222.167.207.239:8080/api';
   }
-
 
   Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -53,8 +60,10 @@ class ApiClient {
     try {
       final response = await http.get(uri, headers: headers);
       return _processResponse(response);
+    } on ApiException {
+      rethrow;
     } catch (e) {
-      throw Exception('Network error: $e');
+      throw ApiException('Unable to connect to server. Please check your internet connection.');
     }
   }
 
@@ -69,8 +78,10 @@ class ApiClient {
         body: jsonEncode(body),
       );
       return _processResponse(response);
+    } on ApiException {
+      rethrow;
     } catch (e) {
-      throw Exception('Network error: $e');
+      throw ApiException('Unable to connect to server. Please check your internet connection.');
     }
   }
 
@@ -81,8 +92,10 @@ class ApiClient {
     try {
       final response = await http.delete(uri, headers: headers);
       return _processResponse(response);
+    } on ApiException {
+      rethrow;
     } catch (e) {
-      throw Exception('Network error: $e');
+      throw ApiException('Unable to connect to server. Please check your internet connection.');
     }
   }
 
@@ -97,31 +110,48 @@ class ApiClient {
         body: jsonEncode(body),
       );
       return _processResponse(response);
+    } on ApiException {
+      rethrow;
     } catch (e) {
-      throw Exception('Network error: $e');
+      throw ApiException('Unable to connect to server. Please check your internet connection.');
     }
   }
 
   dynamic _processResponse(http.Response response) {
     if (response.statusCode == 401) {
-      // Token expired or invalid
       clearToken();
-      throw Exception('Unauthorized');
+      throw ApiException('Unauthorized access', statusCode: 401);
     }
-    
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isNotEmpty) {
         return jsonDecode(response.body);
       }
       return null;
     } else {
-      dynamic errorBody;
+      String message = 'Request failed (${response.statusCode})';
       try {
-        errorBody = jsonDecode(response.body);
+        final errorBody = jsonDecode(response.body);
+        if (errorBody is Map<String, dynamic>) {
+          if (errorBody.containsKey('message') && errorBody['message'] != null) {
+            message = errorBody['message'].toString();
+          } else if (errorBody.containsKey('detail') && errorBody['detail'] != null) {
+            message = errorBody['detail'].toString();
+          } else if (errorBody.containsKey('error') && errorBody['error'] != null) {
+            message = errorBody['error'].toString();
+          }
+        }
       } catch (_) {
-        errorBody = response.body;
+        if (response.body.isNotEmpty) {
+          message = response.body;
+        }
       }
-      throw Exception('Request failed (${response.statusCode}): $errorBody');
+      if (response.statusCode == 429 ||
+          (response.headers['x-ratelimit-remaining'] == '0') ||
+          (response.headers.containsKey('retry-after'))) {
+        message = 'Too many OTP requests. Please wait a few minutes before trying again.';
+      }
+      throw ApiException(message, statusCode: response.statusCode);
     }
   }
 }

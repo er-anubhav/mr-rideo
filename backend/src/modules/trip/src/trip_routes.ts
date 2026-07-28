@@ -49,10 +49,11 @@ export async function tripRoutes(server: FastifyInstance) {
         }
       }
 
-      // Estimate prices for all three vehicle types
+      // Estimate prices for all vehicle types
       const bikeEstimate = await PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'bike', cityId);
       const autoEstimate = await PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'auto', cityId);
       const cabEstimate = await PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'cab', cityId);
+      const cabXlEstimate = await PricingService.calculateFare(pickupLat, pickupLng, dropoffLat, dropoffLng, 'cab_xl', cityId);
 
       return reply.code(200).send({
         status: 'success',
@@ -60,6 +61,7 @@ export async function tripRoutes(server: FastifyInstance) {
           bike: bikeEstimate.estimatedFare,
           auto: autoEstimate.estimatedFare,
           cab: cabEstimate.estimatedFare,
+          cab_xl: cabXlEstimate.estimatedFare,
           distance: bikeEstimate.distanceKm,
           durationMin: bikeEstimate.durationMin,
           estimated: bikeEstimate.estimated,
@@ -156,8 +158,8 @@ export async function tripRoutes(server: FastifyInstance) {
 
   const requireDriver = (request: FastifyRequest) => {
     const user = (request as any).user;
-    if (user.role !== 'DRIVER') {
-      throw new Error('Only drivers can perform this action');
+    if (user.role !== 'DRIVER' && user.role !== 'ADMIN') {
+      throw new Error('Only drivers or admins can perform this action');
     }
     return user;
   };

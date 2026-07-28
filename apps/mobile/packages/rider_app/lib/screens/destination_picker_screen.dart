@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
+import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
 
 class OlaPrediction {
@@ -217,6 +218,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(themeProvider);
     final history = ref.watch(searchHistoryProvider);
     final bookmarks = ref.watch(bookmarksProvider);
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
@@ -21,10 +20,8 @@ class EarningsScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.chevronLeft, color: AppColors.textPrimary),
-          onPressed: () => context.go('/home'),
-        ),
+        automaticallyImplyLeading: false,
+        centerTitle: true,
         title: Text(
           "Earnings History",
           style: GoogleFonts.plusJakartaSans(
@@ -59,9 +56,10 @@ class EarningsScreen extends ConsumerWidget {
                     const SizedBox(height: 12),
                     Text(
                       "₹${state.earnings.toStringAsFixed(2)}",
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w400,
+                      style: GoogleFonts.outfit(
+                        fontSize: 38,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.5,
                         color: AppColors.textPrimary,
                       ),
                     ),

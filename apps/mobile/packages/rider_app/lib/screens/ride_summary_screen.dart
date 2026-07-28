@@ -46,7 +46,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
     final bikePrice = (estimates?['bike'] as num?)?.toDouble() ?? (15.0 + distanceKm * 8.0);
     final autoPrice = (estimates?['auto'] as num?)?.toDouble() ?? (30.0 + distanceKm * 12.0);
     final cabPrice = (estimates?['cab'] as num?)?.toDouble() ?? (50.0 + distanceKm * 18.0);
-    final cabXlPrice = (estimates?['cab'] as num?)?.toDouble() ?? (75.0 + distanceKm * 26.0); // using cab price as fallback basis
+    final cabXlPrice = (estimates?['cab_xl'] as num?)?.toDouble() ?? (estimates?['cab'] as num?)?.toDouble() ?? (75.0 + distanceKm * 26.0);
 
     final bikeEta = "${(durationMins * 0.4).round().clamp(2, 15)} min";
     final autoEta = "${(durationMins * 0.6).round().clamp(3, 15)} min";
@@ -153,6 +153,8 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                   destLng: location.destLng ?? defaultLng,
                   nearbyDrivers: nearbyVehicles,
                   isDark: isDark,
+                  showUserLocation: false,
+                  showLocationButton: false,
                 ),
                 // Back Floating Navigation Button
                 Positioned(
@@ -191,10 +193,10 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(context).size.height * 0.8,
             ),
-            padding: const EdgeInsets.only(left: 16, right: 16, top: 12, bottom: 16),
+            padding: const EdgeInsets.only(left: 16, right: 16, top: 8, bottom: 12),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.only(
+              borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(24),
                 topRight: Radius.circular(24),
               ),
@@ -207,21 +209,33 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
                   // Pick / Drop Summary Header
                   Row(
                     children: [
                       Column(
                         children: [
-                          Icon(LucideIcons.circle, color: AppColors.success, size: 12),
+                          Icon(LucideIcons.circle, color: AppColors.success, size: 10),
                           Container(
                             width: 1,
-                            height: 16,
+                            height: 12,
                             color: AppColors.textMuted.withValues(alpha: 0.5),
                           ),
-                          Icon(LucideIcons.mapPin, color: AppColors.success, size: 12),
+                          Icon(LucideIcons.mapPin, color: AppColors.success, size: 10),
                         ],
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,13 +243,13 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                             Text(
                               location.pickupAddress,
                               style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary,
-                                ),
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 2),
                             Text(
                               location.destinationAddress.isEmpty
                                   ? "Selected Destination"
@@ -252,7 +266,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // Ride Services Selection List
                   ListView.builder(
@@ -266,7 +280,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                       return _buildVehicleCard(vehicle, index, isSelected, isEstimating);
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
 
                   // Payment & Promo Details Row
                   Row(
@@ -275,25 +289,30 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                       Expanded(
                         child: Row(
                           children: [
-                            const Icon(LucideIcons.creditCard, color: AppColors.primary, size: 18),
+                            const Icon(LucideIcons.creditCard, color: AppColors.primary, size: 16),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 "Mr. Rideo Wallet (₹345)",
                                 style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   color: AppColors.textPrimary,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 4),
-                             Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 16),
+                            Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 14),
                           ],
                         ),
                       ),
                       TextButton(
                         onPressed: () {},
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         child: Text(
                           "Add Promo",
                           style: GoogleFonts.plusJakartaSans(
@@ -304,7 +323,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
                   // Confirm booking action
                   PrimaryButton(
@@ -342,20 +361,20 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         });
       },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelected ? AppColors.primary : AppColors.border,
-            width: isSelected ? 1.5 : 1.0,
+            width: isSelected ? 1.0 : 0.5,
           ),
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
                 color: isSelected ? AppColors.textPrimary.withValues(alpha: 0.2) : AppColors.surfaceCard,
                 shape: BoxShape.circle,
@@ -363,10 +382,10 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
               child: Icon(
                 vehicle['icon'] as IconData,
                 color: AppColors.textPrimary,
-                size: 24,
+                size: 20,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,17 +393,16 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                   Text(
                     vehicle['name'] as String,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
+                      fontSize: 14,
                       color: AppColors.textPrimary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     vehicle['subtitle'] as String,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
+                      fontSize: 11,
                       color: AppColors.textSecondary,
                     ),
                     maxLines: 1,
@@ -400,15 +418,14 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                 Text(
                   isEstimating ? "--" : "₹${(vehicle['price'] as double).toStringAsFixed(0)}",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
+                    fontSize: 15,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   isEstimating ? "Calculating..." : vehicle['eta'] as String,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: isEstimating ? AppColors.textSecondary : AppColors.success,
                   ),
                 ),
@@ -445,7 +462,7 @@ class RouteMapPainter extends CustomPainter {
       ..color = AppColors.primary
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 5.0;
+      ..strokeWidth = 1;
 
     final path = Path()
       ..moveTo(size.width * 0.3, size.height * 0.4) // Pickup

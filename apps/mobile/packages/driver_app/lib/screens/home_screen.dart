@@ -34,7 +34,6 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      drawer: const DriverDrawer(),
       body: Stack(
         children: [
           // 1. Map View Background
@@ -44,26 +43,6 @@ class HomeScreen extends ConsumerWidget {
               centerLng: state.driverLng,
               zoom: 18.0,
               isDark: isDark,
-            ),
-          ),
-
-          // 2. Hamburger Drawer Button
-          Positioned(
-            top: 56,
-            left: 20,
-            child: Builder(
-              builder: (context) {
-                return FloatingActionButton(
-                  heroTag: 'drawer_btn',
-                  mini: true,
-                  backgroundColor: AppColors.surface,
-                  foregroundColor: AppColors.textPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  elevation: 4,
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                  child: const Icon(LucideIcons.menu),
-                );
-              },
             ),
           ),
 
@@ -359,97 +338,6 @@ class HomeScreen extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class DriverDrawer extends ConsumerWidget {
-  const DriverDrawer({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(driverStateProvider);
-
-    return Drawer(
-      backgroundColor: AppColors.surface,
-      child: Column(
-        children: [
-          // Drawer Header matching Rider App
-          UserAccountsDrawerHeader(
-            decoration: const BoxDecoration(color: AppColors.primary),
-            currentAccountPicture: const CircleAvatar(
-              backgroundColor: Colors.white24,
-              child: Icon(LucideIcons.user, color: Colors.white, size: 36),
-            ),
-            accountName: Text(
-              state.riderName ?? "Vikram Singh",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 16,
-                fontWeight: FontWeight.w300,
-                color: Colors.white,
-              ),
-            ),
-            accountEmail: Text(
-              state.vehicleNumber ?? "UP32-AB-9999",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                color: Colors.white70,
-              ),
-            ),
-          ),
-
-          // Drawer Navigation Items
-          ListTile(
-            leading: Icon(LucideIcons.indianRupee, color: AppColors.textPrimary),
-            title: Text("Weekly Earnings", style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontWeight: FontWeight.w500)),
-            onTap: () {
-              context.pop();
-              context.go('/earnings');
-            },
-          ),
-          ListTile(
-            leading: Icon(LucideIcons.user, color: AppColors.textPrimary),
-            title: Text("Driver Profile", style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontWeight: FontWeight.w500)),
-            onTap: () {
-              context.pop();
-              context.go('/profile');
-            },
-          ),
-          Consumer(
-            builder: (context, ref, _) {
-              final themeMode = ref.watch(themeProvider);
-              final isDark = themeMode == ThemeMode.dark || (themeMode == ThemeMode.system && AppColors.isDark);
-
-              return ListTile(
-                leading: Icon(isDark ? LucideIcons.sun : LucideIcons.moon, color: AppColors.textPrimary),
-                title: Text(isDark ? "Light Mode" : "Dark Mode", style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontWeight: FontWeight.w500)),
-                onTap: () {
-                  ref.read(themeProvider.notifier).toggleTheme();
-                },
-              );
-            },
-          ),
-
-          const Spacer(),
-          Divider(color: AppColors.border, height: 1),
-          ListTile(
-            leading: Icon(LucideIcons.logOut, color: AppColors.error),
-            title: Text(
-              "Go Offline & Exit",
-              style: GoogleFonts.plusJakartaSans(
-                color: AppColors.error,
-                fontWeight: FontWeight.w300,
-              ),
-            ),
-            onTap: () {
-              ref.read(driverStateProvider.notifier).toggleDutyStatus();
-              context.pop();
-              context.go('/auth/phone');
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
       ),
     );
   }

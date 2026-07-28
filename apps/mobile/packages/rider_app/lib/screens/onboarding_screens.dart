@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
@@ -293,7 +296,10 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                         } catch (e) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Failed to request OTP: $e')),
+                              SnackBar(
+                                content: Text(e.toString()),
+                                backgroundColor: AppColors.error,
+                              ),
                             );
                           }
                         } finally {
@@ -305,14 +311,6 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                         }
                       }
                     : () {},
-              ),
-              const SizedBox(height: 16),
-              SecondaryButton(
-                text: "Continue with Google",
-                icon: const Icon(LucideIcons.chrome, size: 20),
-                onPressed: () {
-                  context.push('/auth/otp');
-                },
               ),
               const SizedBox(height: 24),
             ],
@@ -333,8 +331,10 @@ class OtpVerificationScreen extends ConsumerStatefulWidget {
 
 class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   bool _isLoading = false;
+  String _enteredOtp = "";
 
   Future<void> _verifyOtp(String otp) async {
+    if (otp.isEmpty) return;
     setState(() {
       _isLoading = true;
     });
@@ -360,7 +360,10 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to verify OTP: $e')),
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } finally {
@@ -396,7 +399,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                "Enter the 4-digit code sent to +91 98765 43210",
+                "Enter the 4-digit code sent to ${widget.phone.isNotEmpty ? widget.phone : 'your phone number'}",
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 40),
@@ -404,6 +407,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
               OtpInputField(
                 length: 4,
                 onCompleted: (code) {
+                  _enteredOtp = code;
                   _verifyOtp(code);
                 },
               ),
@@ -426,7 +430,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 text: "Verify & Continue",
                 isLoading: _isLoading,
                 onPressed: () {
-                  _verifyOtp("1234");
+                  _verifyOtp(_enteredOtp);
                 },
               ),
               const SizedBox(height: 24),
@@ -448,6 +452,51 @@ class ProfileSetupScreen extends ConsumerStatefulWidget {
 
 class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   final TextEditingController _nameController = TextEditingController();
+  File? _imageFile;
+
+  Future<void> _pickImage() async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 90,
+      );
+      if (picked != null) {
+        final cropped = await ImageCropper().cropImage(
+          sourcePath: picked.path,
+          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: 'Crop Profile Photo',
+              toolbarColor: AppColors.surface,
+              toolbarWidgetColor: AppColors.textPrimary,
+              activeControlsWidgetColor: AppColors.primary,
+              initAspectRatio: CropAspectRatioPreset.square,
+              lockAspectRatio: true,
+              cropStyle: CropStyle.circle,
+            ),
+            IOSUiSettings(
+              title: 'Crop Profile Photo',
+              aspectRatioLockEnabled: true,
+              resetAspectRatioEnabled: false,
+              cropStyle: CropStyle.circle,
+            ),
+          ],
+        );
+
+        if (cropped != null) {
+          setState(() {
+            _imageFile = File(cropped.path);
+          });
+          ref.read(userProfileProvider.notifier).updateAvatarUrl(cropped.path);
+        }
+      }
+    } catch (e) {
+      debugPrint("Error picking profile image: $e");
+    }
+  }
 
   @override
   void dispose() {
@@ -498,34 +547,42 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               const SizedBox(height: 40),
               // Profile Upload Circle
               Center(
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 54,
-                      backgroundColor: AppColors.surface,
-                      child: Icon(
-                        LucideIcons.user,
-                        size: 44,
-                        color: AppColors.textMuted,
+                child: GestureDetector(
+                  onTap: _pickImage,
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 54,
+                        backgroundColor: AppColors.surfaceBorder,
+                        backgroundImage: _imageFile != null
+                            ? FileImage(_imageFile!)
+                            : null,
+                        child: _imageFile == null
+                            ? Icon(
+                                LucideIcons.user,
+                                size: 44,
+                                color: AppColors.textMuted,
+                              )
+                            : null,
                       ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          LucideIcons.camera,
-                          size: 18,
-                          color: Colors.white,
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            LucideIcons.camera,
+                            size: 18,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 48),

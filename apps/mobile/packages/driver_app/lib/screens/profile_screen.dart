@@ -21,10 +21,8 @@ class ProfileScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.chevronLeft, color: AppColors.textPrimary),
-          onPressed: () => context.go('/home'),
-        ),
+        automaticallyImplyLeading: false,
+        centerTitle: true,
         title: Text(
           "Driver Profile",
           style: GoogleFonts.plusJakartaSans(

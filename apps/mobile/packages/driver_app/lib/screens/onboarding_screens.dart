@@ -263,7 +263,10 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                         } catch (e) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Failed to request OTP: $e')),
+                              SnackBar(
+                                content: Text(e.toString()),
+                                backgroundColor: AppColors.error,
+                              ),
                             );
                           }
                         } finally {
@@ -296,8 +299,10 @@ class OtpVerificationScreen extends StatefulWidget {
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   bool _isLoading = false;
+  String _enteredOtp = "";
 
   Future<void> _verifyOtp(String otp) async {
+    if (otp.isEmpty) return;
     setState(() {
       _isLoading = true;
     });
@@ -318,7 +323,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to verify OTP: $e')),
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } finally {
@@ -354,13 +362,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                "Enter the 4-digit code sent to +91 98765 43210",
+                "Enter the 4-digit code sent to ${widget.phone.isNotEmpty ? widget.phone : 'your phone number'}",
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 40),
               OtpInputField(
                 length: 4,
                 onCompleted: (code) {
+                  _enteredOtp = code;
                   _verifyOtp(code);
                 },
               ),
@@ -382,7 +391,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 text: "Verify & Continue",
                 isLoading: _isLoading,
                 onPressed: () {
-                  _verifyOtp("1234");
+                  _verifyOtp(_enteredOtp);
                 },
               ),
               const SizedBox(height: 24),

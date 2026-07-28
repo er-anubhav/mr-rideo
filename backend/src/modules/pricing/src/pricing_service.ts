@@ -64,6 +64,12 @@ export class PricingService {
           perMinRate = 1.5;
           minimumFare = 40.0;
           break;
+        case 'cab_xl':
+          baseFare = 85.0;
+          perKmRate = 25.0;
+          perMinRate = 4.0;
+          minimumFare = 110.0;
+          break;
         case 'cab':
         case 'sedan':
         case 'suv':

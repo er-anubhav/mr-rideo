@@ -22,15 +22,13 @@ class WalletScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.arrowLeft, color: AppColors.textPrimary),
-          onPressed: () => context.pop(),
-        ),
+        automaticallyImplyLeading: false,
+        centerTitle: true,
         title: Text(
           "Mr. Rideo Wallet",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
-            
+            fontWeight: FontWeight.w400,
             color: AppColors.textPrimary,
           ),
         ),
@@ -41,68 +39,79 @@ class WalletScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Balance Card
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: LinearGradient(
+              // Balance Card with Gradient Purple Border (No Background Fill)
+              CustomPaint(
+                painter: _GradientBorderPainter(
+                  gradient: const LinearGradient(
                     colors: [
-                      AppColors.primary,
-                      AppColors.primary.withValues(alpha: 0.85),
+                      Color(0xFF7C3AED),
+                      Color(0xFFA855F7),
+                      Color(0xFFEC4899),
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.25),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                  strokeWidth: 1.5,
+                  borderRadius: 24,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "TOTAL BALANCE",
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w200,
-                        color: Colors.white70,
-                        letterSpacing: 1.2,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "TOTAL BALANCE",
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textSecondary,
+                          letterSpacing: 1.2,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      "₹${wallet.balance.toStringAsFixed(2)}",
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w200,
-                        color: Colors.white,
+                      const SizedBox(height: 6),
+                      Text(
+                        "₹${wallet.balance.toStringAsFixed(2)}",
+                        style: GoogleFonts.nunitoSans(
+                          fontSize: 38,
+                          fontWeight: FontWeight.w200,
+                          letterSpacing: -0.5,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    // Quick Top Up Action Row
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildQuickAmount(context, ref, 100),
-                        _buildQuickAmount(context, ref, 200),
-                        _buildQuickAmount(context, ref, 500),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
+
+              // Quick Add Money Section
+              Text(
+                "Quick Top Up",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  _buildQuickAmount(context, ref, 100),
+                  const SizedBox(width: 10),
+                  _buildQuickAmount(context, ref, 200),
+                  const SizedBox(width: 10),
+                  _buildQuickAmount(context, ref, 500),
+                ],
+              ),
+              const SizedBox(height: 28),
 
               Text(
                 "Transaction History",
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
-                  fontWeight: FontWeight.w200,
+                  fontWeight: FontWeight.w400,
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -149,7 +158,7 @@ class WalletScreen extends ConsumerWidget {
                                     tx,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w400,
                                       color: AppColors.textPrimary,
                                     ),
                                   ),
@@ -168,23 +177,36 @@ class WalletScreen extends ConsumerWidget {
   }
 
   Widget _buildQuickAmount(BuildContext context, WidgetRef ref, double amount) {
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: 0.1),
-        foregroundColor: Colors.white38,
-        disabledBackgroundColor: Colors.white.withValues(alpha: 0.1),
-        disabledForegroundColor: Colors.white38,
-        elevation: 0,
-        side: const BorderSide(color: Colors.white12, width: 1),
-        minimumSize: const Size(80, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      onPressed: null,
-      child: Text(
-        "+₹${amount.toStringAsFixed(0)}",
-        style: GoogleFonts.plusJakartaSans(
-          fontWeight: FontWeight.w700,
-          color: Colors.white38,
+    final themeMode = ref.watch(themeProvider);
+    final isDark = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && AppColors.isDark);
+    final textColor = isDark ? Colors.white : AppColors.primary;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          ref.read(walletProvider.notifier).addMoney(amount);
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: isDark ? 0.15 : 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: isDark ? 0.3 : 0.2),
+              width: 1,
+            ),
+          ),
+          child: Text(
+            "+₹${amount.toStringAsFixed(0)}",
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: textColor,
+            ),
+          ),
         ),
       ),
     );
@@ -200,20 +222,30 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider);
+    final themeMode = ref.watch(themeProvider);
+    final isDark = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && AppColors.isDark);
+
+    final editBtnColor = isDark ? Colors.white : AppColors.primary;
+    final editBtnBg = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : AppColors.primary.withValues(alpha: 0.1);
+    final editBtnBorder = isDark
+        ? Colors.white.withValues(alpha: 0.4)
+        : AppColors.primary.withValues(alpha: 0.3);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.arrowLeft, color: AppColors.textPrimary),
-          onPressed: () => context.pop(),
-        ),
+        automaticallyImplyLeading: false,
+        centerTitle: true,
         title: Text(
           "My Profile",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
+            fontWeight: FontWeight.w400,
             color: AppColors.textPrimary,
           ),
         ),
@@ -234,17 +266,17 @@ class ProfileScreen extends ConsumerWidget {
                         GestureDetector(
                           onTap: () => _showPhotoUploadOptions(context, ref),
                           child: CircleAvatar(
-                            radius: 54,
+                            radius: 68,
                             backgroundImage: NetworkImage(profile.avatarUrl),
                           ).border(color: AppColors.primary, width: 3),
                         ),
                         Positioned(
-                          bottom: 0,
-                          right: 0,
+                          bottom: 2,
+                          right: 2,
                           child: GestureDetector(
                             onTap: () => _showPhotoUploadOptions(context, ref),
                             child: Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(10),
                               decoration: const BoxDecoration(
                                 color: AppColors.primary,
                                 shape: BoxShape.circle,
@@ -252,7 +284,7 @@ class ProfileScreen extends ConsumerWidget {
                               child: const Icon(
                                 LucideIcons.camera,
                                 color: Colors.white,
-                                size: 16,
+                                size: 18,
                               ),
                             ),
                           ),
@@ -263,7 +295,8 @@ class ProfileScreen extends ConsumerWidget {
                     Text(
                       profile.name,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 20,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w300,
                         color: AppColors.textPrimary,
                       ),
                     ),
@@ -275,20 +308,55 @@ class ProfileScreen extends ConsumerWidget {
                         color: AppColors.textSecondary,
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: () => _showEditProfileBottomSheet(context, ref),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: editBtnBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: editBtnBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(LucideIcons.edit2, size: 13, color: editBtnColor),
+                            const SizedBox(width: 6),
+                            Text(
+                              "Edit Profile",
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: editBtnColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 32),
 
               Text(
                 "Account Options",
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
+              _buildOptionRow(
+                LucideIcons.user,
+                "Edit Profile",
+                "Update name and contact details",
+                () => _showEditProfileBottomSheet(context, ref),
+              ),
               _buildOptionRow(
                 LucideIcons.wallet,
                 "Wallet Payment Details",
@@ -307,8 +375,7 @@ class ProfileScreen extends ConsumerWidget {
                 "Support requests",
                 () => context.push('/profile/help'),
               ),
-              const SizedBox(height: 8),
-              _buildThemeDropdownRow(context, ref),
+              _buildThemeOptionRow(context, ref),
 
               const Spacer(),
               // Version Card
@@ -374,89 +441,237 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildThemeDropdownRow(BuildContext context, WidgetRef ref) {
+  Widget _buildThemeOptionRow(BuildContext context, WidgetRef ref) {
     final currentMode = ref.watch(themeProvider);
+    String themeSubtitle;
+    IconData themeIcon;
+    switch (currentMode) {
+      case ThemeMode.light:
+        themeSubtitle = "Light Mode";
+        themeIcon = LucideIcons.sun;
+        break;
+      case ThemeMode.dark:
+        themeSubtitle = "Dark Mode";
+        themeIcon = LucideIcons.moon;
+        break;
+      case ThemeMode.system:
+        themeSubtitle = "System Default";
+        themeIcon = LucideIcons.smartphone;
+        break;
+    }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4.0, bottom: 6.0),
-            child: Text(
-              "App Theme",
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w300,
-                color: AppColors.textSecondary,
+    return _buildOptionRow(
+      themeIcon,
+      "App Theme",
+      themeSubtitle,
+      () => _showThemeSelectionSheet(context, ref, currentMode),
+    );
+  }
+
+  void _showThemeSelectionSheet(BuildContext context, WidgetRef ref, ThemeMode currentMode) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14.0, horizontal: 24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                "Select App Theme",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _buildThemeTile(sheetCtx, ref, LucideIcons.smartphone, "System Default", ThemeMode.system, currentMode),
+              _buildThemeTile(sheetCtx, ref, LucideIcons.sun, "Light Mode", ThemeMode.light, currentMode),
+              _buildThemeTile(sheetCtx, ref, LucideIcons.moon, "Dark Mode", ThemeMode.dark, currentMode),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThemeTile(BuildContext context, WidgetRef ref, IconData icon, String label, ThemeMode mode, ThemeMode currentMode) {
+    final isSelected = mode == currentMode;
+    return InkWell(
+      onTap: () {
+        ref.read(themeProvider.notifier).setThemeMode(mode);
+        Navigator.pop(context);
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.surfaceCard,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: isSelected ? AppColors.primary : AppColors.textSecondary, size: 16),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14,
+                  fontWeight: isSelected ? FontWeight.w500 : FontWeight.w400,
+                  color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                ),
               ),
             ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 2.0),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<ThemeMode>(
-                value: currentMode,
-                isExpanded: true,
-                dropdownColor: AppColors.surface,
-                borderRadius: BorderRadius.circular(14),
-                icon: Icon(LucideIcons.chevronDown, size: 18, color: AppColors.textSecondary),
-                style: GoogleFonts.plusJakartaSans(
-                  color: AppColors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+            if (isSelected) const Icon(LucideIcons.check, color: AppColors.primary, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditProfileBottomSheet(BuildContext context, WidgetRef ref) {
+    final profile = ref.read(userProfileProvider);
+    final nameController = TextEditingController(text: profile.name);
+    final phoneController = TextEditingController(text: profile.phone);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+          top: 20,
+          left: 24,
+          right: 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: ThemeMode.light,
-                    child: _ThemeDropdownOption(
-                      icon: LucideIcons.sun,
-                      label: 'Light Mode',
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.dark,
-                    child: _ThemeDropdownOption(
-                      icon: LucideIcons.moon,
-                      label: 'Dark Mode',
-                    ),
-                  ),
-                  DropdownMenuItem(
-                    value: ThemeMode.system,
-                    child: _ThemeDropdownOption(
-                      icon: LucideIcons.smartphone,
-                      label: 'System Default',
-                    ),
-                  ),
-                ],
-                onChanged: (ThemeMode? value) {
-                  if (value != null) {
-                    ref.read(themeProvider.notifier).setThemeMode(value);
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              "Edit Profile",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: "Full Name",
+                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                prefixIcon: const Icon(LucideIcons.user, size: 18),
+                filled: true,
+                fillColor: AppColors.surfaceCard,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.border),
+                ),
+              ),
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: "Phone Number",
+                labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                prefixIcon: const Icon(LucideIcons.phone, size: 18),
+                filled: true,
+                fillColor: AppColors.surfaceCard,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.border),
+                ),
+              ),
+              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () {
+                  final newName = nameController.text.trim();
+                  final newPhone = phoneController.text.trim();
+                  if (newName.isNotEmpty) {
+                    ref.read(userProfileProvider.notifier).updateProfile(
+                      name: newName,
+                      phone: newPhone,
+                    );
+                    Navigator.pop(sheetCtx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Profile updated successfully!")),
+                    );
                   }
                 },
+                child: Text(
+                  "Save Changes",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   void _showPhotoUploadOptions(BuildContext context, WidgetRef ref) {
-    // Curated high-fidelity profile images
+    // Curated high-fidelity profile images (optimized CDN thumbnails)
     final presets = [
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb", // Current default
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d", // Tech Male
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330", // Happy Female
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e", // Professional Male
-      "https://images.unsplash.com/photo-1544005313-94ddf0286df2", // Creative Female
+      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80", // Current default
+      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80", // Tech Male
+      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80", // Happy Female
+      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80", // Professional Male
+      "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80", // Creative Female
     ];
 
     showModalBottomSheet(
@@ -589,27 +804,31 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   void _uploadPhoto(BuildContext context, WidgetRef ref, String source) async {
+    BuildContext? dialogContext;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            const CircularProgressIndicator(color: AppColors.primary),
-            const SizedBox(height: 20),
-            Text(
-              "Uploading photo...",
-              style: GoogleFonts.plusJakartaSans(
-                color: AppColors.textPrimary,
+      builder: (dCtx) {
+        dialogContext = dCtx;
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              const CircularProgressIndicator(color: AppColors.primary),
+              const SizedBox(height: 20),
+              Text(
+                "Uploading photo...",
+                style: GoogleFonts.plusJakartaSans(
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
 
     try {
@@ -619,8 +838,10 @@ class ProfileScreen extends ConsumerWidget {
         'fileExtension': 'jpg',
       });
 
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      }
       if (context.mounted) {
-        Navigator.pop(context);
         if (response != null && response['status'] == 'success') {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -634,8 +855,10 @@ class ProfileScreen extends ConsumerWidget {
         }
       }
     } catch (e) {
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      }
       if (context.mounted) {
-        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -1624,27 +1847,37 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
   }
 }
 
-class _ThemeDropdownOption extends StatelessWidget {
-  final IconData icon;
-  final String label;
+class _GradientBorderPainter extends CustomPainter {
+  final LinearGradient gradient;
+  final double strokeWidth;
+  final double borderRadius;
 
-  const _ThemeDropdownOption({required this.icon, required this.label});
+  _GradientBorderPainter({
+    required this.gradient,
+    required this.strokeWidth,
+    required this.borderRadius,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: AppColors.textSecondary),
-        const SizedBox(width: 10),
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ],
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final RRect rrect = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth / 2),
+      Radius.circular(borderRadius - strokeWidth / 2),
     );
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = gradient.createShader(rect);
+
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GradientBorderPainter oldDelegate) {
+    return oldDelegate.gradient != gradient ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.borderRadius != borderRadius;
   }
 }

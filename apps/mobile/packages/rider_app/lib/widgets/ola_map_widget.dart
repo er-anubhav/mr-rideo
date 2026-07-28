@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:shared/shared.dart';
 import 'package:rider_app/providers/ui_state_providers.dart';
 
 // ─── Style URLs ────────────────────────────────────────────────────────────────
@@ -73,10 +74,11 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   static final Map<bool, String> _styleCache = {};
 
   // ── Derived helpers ──────────────────────────────────────────────────────────
-  LatLng get _initialCenter => LatLng(
-        widget.centerLat ?? widget.pickupLat ?? 12.9716,
-        widget.centerLng ?? widget.pickupLng ?? 77.5946,
-      );
+  LatLng get _initialCenter {
+    final lat = widget.centerLat ?? widget.pickupLat ?? widget.driverLat;
+    final lng = widget.centerLng ?? widget.pickupLng ?? widget.driverLng;
+    return LatLng(lat ?? 0, lng ?? 0);
+  }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────
   @override
@@ -91,6 +93,13 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     if (widget.isDark != oldWidget.isDark) {
       _loadStyle();
     } else if (_controller != null && _styleLoaded) {
+      if ((widget.centerLat != oldWidget.centerLat || widget.centerLng != oldWidget.centerLng) &&
+          widget.centerLat != null && widget.centerLng != null) {
+        _controller!.animateCamera(CameraUpdate.newLatLngZoom(
+          LatLng(widget.centerLat!, widget.centerLng!),
+          widget.zoom,
+        ));
+      }
       _syncMarkersAndRoute();
     }
   }
@@ -386,8 +395,8 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   Future<void> _syncUserMarker(MapLibreMapController ctrl) async {
-    // If pickupLat is set, pickup marker handles the location pin
-    if (widget.pickupLat != null) {
+    // If pickupLat is set or showUserLocation is false, don't show default user pin
+    if (widget.pickupLat != null || !widget.showUserLocation) {
       if (_userSymbol != null) {
         await ctrl.removeSymbol(_userSymbol!);
         _userSymbol = null;
@@ -404,7 +413,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       _userSymbol = await ctrl.addSymbol(SymbolOptions(
         geometry: pos,
         iconImage: 'default_marker',
-        iconColor: '#2B8CEE',
+        iconColor: '#7C3AED',
         iconSize: 1.0,
         iconAnchor: 'bottom',
       ));
@@ -455,10 +464,8 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         color = '#F59E0B'; // Yellow/Orange for Bike
       } else if (vType.contains('auto')) {
         color = '#10B981'; // Emerald Green for Auto
-      } else if (vType.contains('xl')) {
-        color = '#2563EB'; // Royal Blue for Cab XL
       } else {
-        color = '#6D0FA5'; // Brand Purple for Sedan/Cab
+        color = '#7C3AED'; // Signature Purple for Cabs / XL
       }
 
       if (_nearbySymbols.containsKey(d.id)) {
@@ -516,7 +523,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     _routeLine = await ctrl.addLine(LineOptions(
       geometry: coords,
       lineColor: '#6D0FA5',
-      lineWidth: 3.0,
+      lineWidth: 2,
       lineOpacity: 0.9,
     ));
 
@@ -583,7 +590,10 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   // ── Build ─────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    if (_loadingStyle || _resolvedStyleString == null) {
+    final activeLat = widget.centerLat ?? widget.pickupLat ?? widget.driverLat;
+    final activeLng = widget.centerLng ?? widget.pickupLng ?? widget.driverLng;
+
+    if (_loadingStyle || _resolvedStyleString == null || activeLat == null || activeLng == null || activeLat == 0 || activeLng == 0) {
       return Container(
         color: widget.isDark ? const Color(0xFF18181B) : const Color(0xFFF3F4F6),
         child: const Center(
@@ -620,20 +630,21 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
             child: Material(
               color: Colors.transparent,
               elevation: 4,
-              borderRadius: BorderRadius.circular(16),
+              shape: const CircleBorder(),
               child: InkWell(
                 onTap: _recenterToUserLocation,
-                borderRadius: BorderRadius.circular(16),
+                customBorder: const CircleBorder(),
                 child: Container(
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
                     color: widget.isDark ? const Color(0xFF27272A) : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
+                    shape: BoxShape.circle,
                     border: Border.all(
                       color: widget.isDark
-                          ? Colors.white.withValues(alpha: 0.1)
-                          : Colors.black.withValues(alpha: 0.05),
+                          ? Colors.white.withValues(alpha: 0.35)
+                          : AppColors.border,
+                      width: 1.5,
                     ),
                   ),
                   child: Icon(

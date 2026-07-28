@@ -26,6 +26,7 @@ class AppColors {
   
   static Color get border => isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
   static Color get surfaceCard => isDark ? const Color(0xFF1F1F23) : const Color(0xFFF4F4F5);
+  static Color get surfaceBorder => isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
   static Color get divider => isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
   
   // Uber style map colors

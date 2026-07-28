@@ -18,6 +18,7 @@ export function PricingConfigurator() {
     { vehicleType: 'CAB_PREMIUM', baseFare: 100, perKmRate: 22, perMinuteRate: 4, minimumFare: 120 },
   ]);
   const [saved, setSaved] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
   const token = localStorage.getItem('adminToken') || '';
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
@@ -28,6 +29,7 @@ export function PricingConfigurator() {
   }, []);
 
   const fetchPricing = async () => {
+    if (isDirty) return; // Do not overwrite user's in-progress edits
     try {
       const res = await axios.get('/api/admin/pricing', authHeader);
       if (res.data && res.data.tiers && res.data.tiers.length > 0) {
@@ -39,6 +41,7 @@ export function PricingConfigurator() {
   };
 
   const handleUpdate = (index: number, field: keyof PricingTier, value: number) => {
+    setIsDirty(true);
     const next = [...tiers];
     next[index] = { ...next[index], [field]: value };
     setTiers(next);
@@ -48,8 +51,10 @@ export function PricingConfigurator() {
   const handleSave = async () => {
     try {
       await axios.put('/api/admin/pricing', { tiers }, authHeader);
+      setIsDirty(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
+      fetchPricing();
     } catch (err) {
       console.error('Failed to save pricing matrix:', err);
     }

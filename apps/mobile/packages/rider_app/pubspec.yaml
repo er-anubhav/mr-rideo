@@ -22,6 +22,8 @@ dependencies:
     path: ../shared
   maplibre_gl: ^0.26.2
   http: ^1.2.0
+  image_picker: ^1.1.0
+  image_cropper: ^12.2.1
 
 flutter:
   uses-material-design: true

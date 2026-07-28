@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
+import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
 
 class TripHistoryScreen extends ConsumerStatefulWidget {
@@ -18,6 +18,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(themeProvider); // watch theme changes so background & text colors update instantly
     final allTrips = ref.watch(tripHistoryProvider);
     
     // Filter trips
@@ -31,16 +32,7 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.arrowLeft, color: AppColors.textPrimary),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/home');
-            }
-          },
-        ),
+        automaticallyImplyLeading: false,
         title: Text(
           "Your Trips",
           style: GoogleFonts.plusJakartaSans(
@@ -55,43 +47,84 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
           // Filter Tabs
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceCard,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: ["All", "Completed", "Cancelled"].map((tab) {
-                  final isSelected = _selectedFilter == tab;
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedFilter = tab;
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.primary : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Center(
-                          child: Text(
-                            tab,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                              color: isSelected ? Colors.white : AppColors.textSecondary,
-                            ),
+            child: Builder(
+              builder: (context) {
+                final isDark = Theme.of(context).brightness == Brightness.dark || AppColors.isDark;
+                final activeTextColor = isDark ? Colors.white : AppColors.primary;
+                final inactiveTextColor = isDark ? Colors.white60 : AppColors.textSecondary;
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: ["All", "Completed", "Cancelled"].map((tab) {
+                      final isSelected = _selectedFilter == tab;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              _selectedFilter = tab;
+                            });
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            child: isSelected
+                                ? CustomPaint(
+                                    painter: _GradientBorderPainter(
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF7C3AED),
+                                          Color(0xFFA855F7),
+                                          Color(0xFFEC4899),
+                                        ],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                      strokeWidth: 1.5,
+                                      borderRadius: 12,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(vertical: 10),
+                                      child: Center(
+                                        child: Text(
+                                          tab,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                            color: activeTextColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? Colors.white.withValues(alpha: 0.15)
+                                            : AppColors.border,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        tab,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w400,
+                                          color: inactiveTextColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
             ),
           ),
           
@@ -120,13 +153,14 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: AppColors.surfaceCard.withValues(alpha: 0.5),
+              color: AppColors.surfaceCard.withValues(alpha: 0.3),
               shape: BoxShape.circle,
             ),
             child: Icon(
               LucideIcons.history,
-              size: 48,
+              size: 36,
               color: AppColors.textSecondary,
+              
             ),
           ),
           const SizedBox(height: 20),
@@ -548,5 +582,40 @@ class _TripHistoryScreenState extends ConsumerState<TripHistoryScreen> {
         ),
       ],
     );
+  }
+}
+
+class _GradientBorderPainter extends CustomPainter {
+  final LinearGradient gradient;
+  final double strokeWidth;
+  final double borderRadius;
+
+  _GradientBorderPainter({
+    required this.gradient,
+    required this.strokeWidth,
+    required this.borderRadius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final RRect rrect = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth / 2),
+      Radius.circular(borderRadius - strokeWidth / 2),
+    );
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = gradient.createShader(rect);
+
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GradientBorderPainter oldDelegate) {
+    return oldDelegate.gradient != gradient ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.borderRadius != borderRadius;
   }
 }
