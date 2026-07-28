@@ -88,7 +88,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                           height: 88,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF0F172A) : AppColors.primary,
+                            color: isDark ? const Color(0xFF0F172A) : Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: AppColors.primary.withValues(alpha: 0.5),
