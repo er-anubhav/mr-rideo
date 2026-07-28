@@ -29,9 +29,7 @@ const requestTripSchema = z.object({
 });
 
 export async function tripRoutes(server: FastifyInstance) {
-  // Apply JWT verification middleware to all trip endpoints
-  server.addHook('preHandler', verifyJwtMiddleware);
-
+  // Public Endpoint: Fare Estimation
   server.post('/api/trips/estimate', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const parsed = estimateSchema.safeParse(request.body);
@@ -69,6 +67,9 @@ export async function tripRoutes(server: FastifyInstance) {
       return reply.code(500).send({ error: err.message });
     }
   });
+
+  // Apply JWT verification middleware to protected endpoints below
+  server.addHook('preHandler', verifyJwtMiddleware);
 
   server.post('/api/trips/request', {
     config: {
