@@ -368,7 +368,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       _pickupSymbol = await ctrl.addSymbol(SymbolOptions(
         geometry: pos,
         iconImage: 'custom_pickup_img',
-        iconSize: 0.7,
+        iconSize: 1.1,
         iconAnchor: 'bottom',
       ));
     } else {
@@ -386,7 +386,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       _destSymbol = await ctrl.addSymbol(SymbolOptions(
         geometry: pos,
         iconImage: 'custom_dest_img',
-        iconSize: 0.7,
+        iconSize: 1.1,
         iconAnchor: 'bottom',
       ));
     } else {

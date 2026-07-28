@@ -341,7 +341,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         SymbolOptions(
           geometry: pos,
           iconImage: 'driver_pickup_img',
-          iconSize: 0.7,
+          iconSize: 1.1,
           iconAnchor: 'bottom',
         ),
       );
@@ -367,7 +367,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         SymbolOptions(
           geometry: pos,
           iconImage: 'driver_dest_img',
-          iconSize: 0.7,
+          iconSize: 1.1,
           iconAnchor: 'bottom',
         ),
       );
