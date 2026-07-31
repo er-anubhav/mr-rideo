@@ -47,17 +47,33 @@ export class KycService {
   }
 
   public static async approveDriver(driverId: string, approvedBy: string): Promise<void> {
+    const traceId = Math.random().toString(36).substring(7);
+    console.log(`[TRACE-SERVICE-${traceId}-1] KycService.approveDriver start - driverId: ${driverId}, approvedBy: ${approvedBy}`);
+    console.time(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
+
     const adminId = (approvedBy && approvedBy.length === 36) ? approvedBy : null;
 
+    console.log(`[TRACE-SERVICE-${traceId}-2] Checking existing driverProfile status...`);
+    console.time(`[TRACE-SERVICE-${traceId}-DB1] prisma.driverProfile.findUnique`);
     const existingProfile = await prisma.driverProfile.findUnique({ where: { driverId } });
+    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB1] prisma.driverProfile.findUnique`);
+
     if (existingProfile && existingProfile.kycStatus === 'APPROVED') {
+      console.log(`[TRACE-SERVICE-${traceId}-3] Driver is already APPROVED (early exit)`);
       driverKycStore.set(driverId, { status: 'approved' });
       logger.info({ driverId }, 'Driver KYC is already approved');
+      console.timeEnd(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
       return;
     }
 
+    console.log(`[TRACE-SERVICE-${traceId}-4] Querying prisma.user.findUnique...`);
+    console.time(`[TRACE-SERVICE-${traceId}-DB2] prisma.user.findUnique`);
     let user = await prisma.user.findUnique({ where: { id: driverId } });
+    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB2] prisma.user.findUnique`);
+
     if (!user) {
+      console.log(`[TRACE-SERVICE-${traceId}-5a] User not found. Creating user in DB...`);
+      console.time(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.create`);
       await prisma.user.create({
         data: {
           id: driverId,
@@ -66,15 +82,21 @@ export class KycService {
           status: 'ACTIVE',
         },
       });
+      console.timeEnd(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.create`);
     } else {
+      console.log(`[TRACE-SERVICE-${traceId}-5b] User found. Updating user status to ACTIVE...`);
+      console.time(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.update`);
       await prisma.user.update({
         where: { id: driverId },
         data: {
           status: 'ACTIVE',
         },
       });
+      console.timeEnd(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.update`);
     }
 
+    console.log(`[TRACE-SERVICE-${traceId}-6] Upserting driverProfile in DB...`);
+    console.time(`[TRACE-SERVICE-${traceId}-DB4] prisma.driverProfile.upsert`);
     await prisma.driverProfile.upsert({
       where: { driverId },
       update: {
@@ -92,12 +114,15 @@ export class KycService {
         licencePlate: 'APPROVED',
       },
     });
+    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB4] prisma.driverProfile.upsert`);
 
     driverKycStore.set(driverId, { status: 'approved' });
-
+    console.log(`[TRACE-SERVICE-${traceId}-7] In-memory store updated. Emitting event bus signal...`);
     logger.info({ driverId, approvedBy: adminId }, 'Driver KYC approved');
 
     eventBus.emit('kyc.approved', { driverId, approvedBy: adminId });
+    console.log(`[TRACE-SERVICE-${traceId}-8] KycService.approveDriver complete!`);
+    console.timeEnd(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
   }
 
   public static async rejectDriver(driverId: string, reason: string, approvedBy: string): Promise<void> {
