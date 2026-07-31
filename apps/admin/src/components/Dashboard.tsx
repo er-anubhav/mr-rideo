@@ -394,14 +394,28 @@ export default function Dashboard() {
 
   const handleApprove = async (driverId: string) => {
     if (processingIds.has(driverId)) return;
-    setProcessingIds(prev => new Set(prev).add(driverId));
+
+    // Optimistic UI Update: Instantly flip status badge in UI (0ms latency!)
+    setKycData((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        drivers: prev.drivers.map((d) =>
+          d.id === driverId ? { ...d, kycStatus: 'APPROVED' } : d
+        ),
+      };
+    });
+
+    setProcessingIds((prev) => new Set(prev).add(driverId));
     try {
       await axios.post(`${getBase()}/kyc/${driverId}/approve`, {}, authHeader);
-      await fetchKycData();
+      fetchKycData();
     } catch (err: any) {
-      alert(err.response?.data?.error || err.response?.data?.message || 'Approve failed');
+      fetchKycData();
+      const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Approve failed';
+      alert(typeof msg === 'string' ? msg : 'Approve failed');
     } finally {
-      setProcessingIds(prev => {
+      setProcessingIds((prev) => {
         const next = new Set(prev);
         next.delete(driverId);
         return next;
@@ -411,15 +425,29 @@ export default function Dashboard() {
 
   const handleReject = async (driverId: string, reason: string) => {
     if (processingIds.has(driverId)) return;
-    setProcessingIds(prev => new Set(prev).add(driverId));
+
+    // Optimistic UI Update: Instantly flip status badge in UI (0ms latency!)
+    setKycData((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        drivers: prev.drivers.map((d) =>
+          d.id === driverId ? { ...d, kycStatus: 'REJECTED' } : d
+        ),
+      };
+    });
+
+    setProcessingIds((prev) => new Set(prev).add(driverId));
     try {
       await axios.post(`${getBase()}/kyc/${driverId}/reject`, { reason }, authHeader);
       setRejectTarget(null);
-      await fetchKycData();
+      fetchKycData();
     } catch (err: any) {
-      alert(err.response?.data?.error || err.response?.data?.message || 'Reject failed');
+      fetchKycData();
+      const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Reject failed';
+      alert(typeof msg === 'string' ? msg : 'Reject failed');
     } finally {
-      setProcessingIds(prev => {
+      setProcessingIds((prev) => {
         const next = new Set(prev);
         next.delete(driverId);
         return next;
