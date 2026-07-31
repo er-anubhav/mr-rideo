@@ -858,39 +858,10 @@ async function safeDeleteUsers(userIds: string[]) {
     }
   });
 
-  // 11. Terminal Authentication & Live Server Logs
-  server.post('/api/admin/terminal/auth', async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { username, id, password } = (request.body as any) || {};
-      const targetId = (username || id || '').trim();
-
-      if (targetId === 'admin' && password === 'admin123') {
-        logger.info({ user: targetId }, 'Terminal unlocked successfully via admin credentials');
-        return reply.code(200).send({
-          status: 'success',
-          token: 'terminal_unlocked_session_admin123',
-          message: 'Server terminal unlocked',
-        });
-      }
-
-      logger.warn({ user: targetId }, 'Failed terminal unlock attempt');
-      return reply.code(401).send({ error: 'Invalid terminal ID or password' });
-    } catch (err: any) {
-      return reply.code(500).send({ error: err.message });
-    }
-  });
-
+  // 11. Live Server Logs
   server.get('/api/admin/terminal/logs', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const termToken = request.headers['x-terminal-token'];
-      if (termToken !== 'terminal_unlocked_session_admin123') {
-        // Also allow authenticated admin JWT session
-        try {
-          requireAdmin(request);
-        } catch (_) {
-          return reply.code(401).send({ error: 'Terminal access denied. Please enter admin credentials.' });
-        }
-      }
+      requireAdmin(request);
 
       return reply.code(200).send({
         status: 'success',
@@ -899,7 +870,8 @@ async function safeDeleteUsers(userIds: string[]) {
         logs: recentLogBuffer,
       });
     } catch (err: any) {
-      return reply.code(500).send({ error: err.message });
+      logger.error(err, 'Error in GET /api/admin/terminal/logs');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });
 }
