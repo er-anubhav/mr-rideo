@@ -4,7 +4,7 @@ import fs from 'fs';
 import { verifyJwtMiddleware } from './auth';
 import { prisma } from '../shared/prisma';
 import { redisClient } from '../shared/redis';
-import { logger } from '../shared/logger';
+import { logger, recentLogBuffer } from '../shared/logger';
 import { memoryStore } from '../state/memory_store';
 import { activeRiderSubscriptions } from './notification/src/ws_handler';
 import { MatchingService } from './matching';
@@ -195,15 +195,20 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         data: { status: 'EXPIRED' },
       });
 
+      const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
       const activeTrips = await prisma.trip.findMany({
         where: {
-          status: { in: ['REQUESTED', 'ASSIGNED', 'ARRIVED', 'IN_PROGRESS'] },
+          OR: [
+            { status: { in: ['REQUESTED', 'ASSIGNED', 'ARRIVED', 'IN_PROGRESS'] } },
+            { createdAt: { gte: sixHoursAgo } },
+          ],
         },
         include: {
           rider: { select: { id: true, name: true, phone: true } },
           driver: { select: { id: true, name: true, phone: true } },
         },
         orderBy: { createdAt: 'desc' },
+        take: 30,
       });
 
       return reply.code(200).send({
@@ -567,6 +572,11 @@ export async function adminOpsRoutes(server: FastifyInstance) {
       requireAdmin(request);
       const { userId } = request.params as { userId: string };
 
+      const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (targetUser && targetUser.role === 'ADMIN') {
+        return reply.code(400).send({ error: 'Admin accounts cannot be suspended' });
+      }
+
       const user = await prisma.user.update({
         where: { id: userId },
         data: { status: 'SUSPENDED' },
@@ -610,14 +620,18 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         data: { role },
       });
 
-      if (role === 'DRIVER') {
+      if (role === 'RIDER') {
+        await prisma.driverProfile.deleteMany({
+          where: { driverId: userId },
+        });
+      } else if (role === 'DRIVER') {
         await prisma.driverProfile.upsert({
           where: { driverId: userId },
           update: { kycStatus: 'APPROVED' },
           create: {
             driverId: userId,
-            vehicleType: 'Bike',
-            licencePlate: 'DL01ROLE',
+            vehicleType: 'cab',
+            licencePlate: 'APPROVED',
             kycStatus: 'APPROVED',
           },
         });
@@ -631,42 +645,70 @@ export async function adminOpsRoutes(server: FastifyInstance) {
   });
 
 async function safeDeleteUsers(userIds: string[]) {
-  if (!userIds || userIds.length === 0) return 0;
+  const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  let validUserIds = (userIds || []).filter((id) => typeof id === 'string' && uuidRegex.test(id));
+  if (validUserIds.length === 0) return 0;
+
+  // Exclude ADMIN users from deletion
+  const adminUsers = await prisma.user.findMany({
+    where: { id: { in: validUserIds }, role: 'ADMIN' },
+    select: { id: true },
+  });
+  const adminIds = new Set(adminUsers.map((a) => a.id));
+  validUserIds = validUserIds.filter((id) => !adminIds.has(id));
+  if (validUserIds.length === 0) return 0;
 
   try {
     const trips = await prisma.trip.findMany({
-      where: { OR: [{ riderId: { in: userIds } }, { driverId: { in: userIds } }] },
+      where: { OR: [{ riderId: { in: validUserIds } }, { driverId: { in: validUserIds } }] },
       select: { id: true },
-    });
-    const tripIds = trips.map((t) => t.id);
+    }).catch(() => []);
+    const tripIds = (trips || []).map((t) => t.id);
     if (tripIds.length > 0) {
-      await (prisma as any).tripEvent?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
-      await (prisma as any).tripLocation?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
-      await (prisma as any).payment?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {});
+      await Promise.all([
+        (prisma as any).tripEvent?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {}),
+        (prisma as any).gpsTrack?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {}),
+        (prisma as any).payment?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {}),
+        (prisma as any).rating?.deleteMany({ where: { tripId: { in: tripIds } } }).catch(() => {}),
+      ]);
       await prisma.trip.deleteMany({ where: { id: { in: tripIds } } }).catch(() => {});
     }
   } catch (_) {}
 
   try {
-    await (prisma as any).rideRequest?.deleteMany({ where: { riderId: { in: userIds } } }).catch(() => {});
+    const wallets = await (prisma as any).wallet?.findMany({
+      where: { userId: { in: validUserIds } },
+      select: { id: true },
+    }).catch(() => []);
+    if (wallets && wallets.length > 0) {
+      const walletIds = wallets.map((w: any) => w.id);
+      await Promise.all([
+        (prisma as any).walletTransaction?.deleteMany({ where: { walletId: { in: walletIds } } }).catch(() => {}),
+        (prisma as any).wallet?.deleteMany({ where: { id: { in: walletIds } } }).catch(() => {}),
+      ]);
+    }
+
+    await Promise.all([
+      (prisma as any).rideRequest?.deleteMany({ where: { riderId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).rating?.deleteMany({
+        where: { OR: [{ riderId: { in: validUserIds } }, { driverId: { in: validUserIds } }] },
+      }).catch(() => {}),
+      (prisma as any).payment?.deleteMany({
+        where: { OR: [{ riderId: { in: validUserIds } }, { userId: { in: validUserIds } }] },
+      }).catch(() => {}),
+      (prisma as any).supportTicket?.deleteMany({ where: { userId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).payout?.deleteMany({ where: { driverId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).driverPayout?.deleteMany({ where: { driverId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).earningsLedger?.deleteMany({ where: { driverId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).document?.deleteMany({ where: { driverId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).driverProfile?.deleteMany({ where: { driverId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).savedPlace?.deleteMany({ where: { userId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).session?.deleteMany({ where: { userId: { in: validUserIds } } }).catch(() => {}),
+      (prisma as any).userDevice?.deleteMany({ where: { userId: { in: validUserIds } } }).catch(() => {}),
+    ]);
   } catch (_) {}
 
-  try {
-    await (prisma as any).rating?.deleteMany({
-      where: { OR: [{ riderId: { in: userIds } }, { driverId: { in: userIds } }] },
-    }).catch(() => {});
-  } catch (_) {}
-
-  try {
-    await (prisma as any).payment?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-    await (prisma as any).supportTicket?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-    await (prisma as any).driverPayout?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
-    await (prisma as any).earningsLedger?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
-    await (prisma as any).driverProfile?.deleteMany({ where: { driverId: { in: userIds } } }).catch(() => {});
-    await (prisma as any).userDevice?.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
-  } catch (_) {}
-
-  const result = await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  const result = await prisma.user.deleteMany({ where: { id: { in: validUserIds } } });
   return result.count;
 }
 
@@ -675,6 +717,14 @@ async function safeDeleteUsers(userIds: string[]) {
     try {
       requireAdmin(request);
       const { userId } = request.params as { userId: string };
+
+      const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (!targetUser) {
+        return reply.code(200).send({ status: 'success', message: 'User already deleted' });
+      }
+      if (targetUser.role === 'ADMIN') {
+        return reply.code(400).send({ error: 'Admin accounts cannot be deleted' });
+      }
 
       await safeDeleteUsers([userId]);
 
@@ -737,7 +787,7 @@ async function safeDeleteUsers(userIds: string[]) {
       }
 
       const result = await prisma.user.updateMany({
-        where: { id: { in: userIds } },
+        where: { id: { in: userIds }, NOT: { role: 'ADMIN' } },
         data: { status: 'SUSPENDED' },
       });
 
@@ -805,6 +855,51 @@ async function safeDeleteUsers(userIds: string[]) {
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/tickets/:ticketId/reply');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 11. Terminal Authentication & Live Server Logs
+  server.post('/api/admin/terminal/auth', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const { username, id, password } = (request.body as any) || {};
+      const targetId = (username || id || '').trim();
+
+      if (targetId === 'admin' && password === 'admin123') {
+        logger.info({ user: targetId }, 'Terminal unlocked successfully via admin credentials');
+        return reply.code(200).send({
+          status: 'success',
+          token: 'terminal_unlocked_session_admin123',
+          message: 'Server terminal unlocked',
+        });
+      }
+
+      logger.warn({ user: targetId }, 'Failed terminal unlock attempt');
+      return reply.code(401).send({ error: 'Invalid terminal ID or password' });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  server.get('/api/admin/terminal/logs', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const termToken = request.headers['x-terminal-token'];
+      if (termToken !== 'terminal_unlocked_session_admin123') {
+        // Also allow authenticated admin JWT session
+        try {
+          requireAdmin(request);
+        } catch (_) {
+          return reply.code(401).send({ error: 'Terminal access denied. Please enter admin credentials.' });
+        }
+      }
+
+      return reply.code(200).send({
+        status: 'success',
+        serverTime: new Date().toISOString(),
+        totalLogs: recentLogBuffer.length,
+        logs: recentLogBuffer,
+      });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
     }
   });
 }

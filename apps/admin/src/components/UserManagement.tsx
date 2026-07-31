@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import axios from 'axios';
+import { getApiBaseUrl } from '../utils/apiBase';
 import {
   Search,
   UserCheck,
@@ -34,6 +35,8 @@ interface ConfirmModalState {
   count?: number;
 }
 
+const getBase = () => getApiBaseUrl();
+
 export function UserManagement() {
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<GroupTab>('ALL');
@@ -45,24 +48,27 @@ export function UserManagement() {
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
 
   const token = localStorage.getItem('adminToken') || '';
-  const authHeader = { headers: { Authorization: `Bearer ${token}` } };
+  const authHeader = useMemo(() => ({ headers: { Authorization: `Bearer ${token}` } }), [token]);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
+    console.log('[UserManagement] Fetching users list...');
     try {
-      const res = await axios.get<{ status: string; users: ManagedUser[] }>('/api/admin/users', authHeader);
+      const res = await axios.get<{ status: string; users: ManagedUser[] }>(`${getBase()}/admin/users`, authHeader);
+      console.log(`[UserManagement] Loaded ${res.data.users?.length || 0} users successfully`);
       setUsers(res.data.users || []);
     } catch (err: any) {
+      console.error('[UserManagement] Error fetching users:', err.response?.data || err.message);
       setError(err.response?.data?.error || err.message);
     }
     setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [authHeader]);
 
   useEffect(() => {
     fetchUsers();
-  }, [fetchUsers]);
+  }, []);
 
   // Tab Filtering & Search
   const tabFiltered = users.filter((u) => {
@@ -89,17 +95,22 @@ export function UserManagement() {
   };
 
   // Selection handlers
+  const selectableFiltered = filtered.filter((u) => u.role !== 'ADMIN');
+  const isAllVisibleSelected =
+    selectableFiltered.length > 0 && selectableFiltered.every((u) => selectedIds.includes(u.id));
+
   const toggleSelectAll = () => {
-    const visibleIds = filtered.map((u) => u.id);
-    const allSelected = visibleIds.every((id) => selectedIds.includes(id));
-    if (allSelected) {
-      setSelectedIds(selectedIds.filter((id) => !visibleIds.includes(id)));
+    if (isAllVisibleSelected) {
+      setSelectedIds([]);
     } else {
-      setSelectedIds(Array.from(new Set([...selectedIds, ...visibleIds])));
+      setSelectedIds(selectableFiltered.map((u) => u.id));
     }
   };
 
   const toggleSelectOne = (id: string) => {
+    const target = users.find((u) => u.id === id);
+    if (target?.role === 'ADMIN') return;
+
     if (selectedIds.includes(id)) {
       setSelectedIds(selectedIds.filter((i) => i !== id));
     } else {
@@ -109,16 +120,24 @@ export function UserManagement() {
 
   // Single Action Handlers
   const toggleStatus = async (user: ManagedUser) => {
+    if (user.role === 'ADMIN') {
+      alert('System Admin accounts cannot be suspended.');
+      return;
+    }
     setActionLoading(user.id);
+    const actionName = user.status === 'ACTIVE' ? 'suspend' : 'activate';
+    console.log(`[UserManagement] Executing ${actionName} for user:`, user.id);
     try {
       const endpoint =
         user.status === 'ACTIVE'
-          ? `/api/admin/users/${user.id}/suspend`
-          : `/api/admin/users/${user.id}/activate`;
+          ? `${getBase()}/admin/users/${user.id}/suspend`
+          : `${getBase()}/admin/users/${user.id}/activate`;
 
-      await axios.post(endpoint, {}, authHeader);
+      const res = await axios.post(endpoint, {}, authHeader);
+      console.log(`[UserManagement] User ${user.id} ${actionName} success:`, res.data);
       await fetchUsers();
     } catch (err: any) {
+      console.error(`[UserManagement] Error executing ${actionName} on user ${user.id}:`, err.response?.data || err.message);
       alert(`Failed to update status: ${err.response?.data?.error || err.message}`);
     }
     setActionLoading(null);
@@ -126,10 +145,13 @@ export function UserManagement() {
 
   const changeRole = async (user: ManagedUser, newRole: 'RIDER' | 'DRIVER') => {
     setActionLoading(user.id);
+    console.log(`[UserManagement] Changing role for user ${user.id} to ${newRole}`);
     try {
-      await axios.post(`/api/admin/users/${user.id}/role`, { role: newRole }, authHeader);
+      const res = await axios.post(`${getBase()}/admin/users/${user.id}/role`, { role: newRole }, authHeader);
+      console.log(`[UserManagement] Role change success for ${user.id}:`, res.data);
       await fetchUsers();
     } catch (err: any) {
+      console.error(`[UserManagement] Error changing role for user ${user.id}:`, err.response?.data || err.message);
       alert(`Failed to update role: ${err.response?.data?.error || err.message}`);
     }
     setActionLoading(null);
@@ -137,30 +159,54 @@ export function UserManagement() {
 
   // Confirmed Executions for Single/Bulk Actions
   const executeConfirmedAction = async () => {
-    if (!confirmModal) return;
+    if (!confirmModal || actionLoading === 'modal') return;
+
+    if (confirmModal.targetUser?.role === 'ADMIN') {
+      alert('System Admin accounts cannot be modified or deleted.');
+      setConfirmModal(null);
+      return;
+    }
+
+    // Exclude any ADMIN users from bulk operations
+    const safeSelectedIds = selectedIds.filter((id) => {
+      const u = users.find((item) => item.id === id);
+      return u && u.role !== 'ADMIN';
+    });
+
     setActionLoading('modal');
+    console.log(`[UserManagement] Executing confirmed action '${confirmModal.type}'...`, {
+      targetUser: confirmModal.targetUser?.id,
+      selectedCount: safeSelectedIds.length,
+      safeSelectedIds,
+    });
     try {
       if (confirmModal.type === 'single-delete' && confirmModal.targetUser) {
-        await axios.delete(`/api/admin/users/${confirmModal.targetUser.id}`, authHeader);
-        setSelectedIds(selectedIds.filter((i) => i !== confirmModal.targetUser!.id));
+        const res = await axios.delete(`${getBase()}/admin/users/${confirmModal.targetUser.id}`, authHeader);
+        console.log('[UserManagement] Single delete success:', res.data);
+        setSelectedIds((prev) => prev.filter((i) => i !== confirmModal.targetUser!.id));
       } else if (confirmModal.type === 'bulk-delete') {
-        await axios.post('/api/admin/users/bulk-delete', { userIds: selectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-delete`, { userIds: safeSelectedIds }, authHeader);
+        console.log('[UserManagement] Bulk delete success:', res.data);
         setSelectedIds([]);
       } else if (confirmModal.type === 'bulk-activate') {
-        await axios.post('/api/admin/users/bulk-activate', { userIds: selectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-activate`, { userIds: safeSelectedIds }, authHeader);
+        console.log('[UserManagement] Bulk activate success:', res.data);
       } else if (confirmModal.type === 'bulk-suspend') {
-        await axios.post('/api/admin/users/bulk-suspend', { userIds: selectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-suspend`, { userIds: safeSelectedIds }, authHeader);
+        console.log('[UserManagement] Bulk suspend success:', res.data);
       }
+      setConfirmModal(null);
+      setActionLoading(null);
       await fetchUsers();
     } catch (err: any) {
+      console.error(`[UserManagement] Action '${confirmModal.type}' failed:`, err.response?.data || err.message);
       alert(`Action failed: ${err.response?.data?.error || err.message}`);
+      setActionLoading(null);
+      setConfirmModal(null);
     }
-    setActionLoading(null);
-    setConfirmModal(null);
   };
 
-  const isAllVisibleSelected =
-    filtered.length > 0 && filtered.every((u) => selectedIds.includes(u.id));
+
 
   return (
     <div className="p-6 space-y-6">
@@ -339,16 +385,22 @@ export function UserManagement() {
                       }`}
                     >
                       <td className="px-4 py-4">
-                        <button
-                          onClick={() => toggleSelectOne(u.id)}
-                          className="text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
-                        >
-                          {isSelected ? (
-                            <CheckSquare size={18} className="text-amber-600" />
-                          ) : (
-                            <Square size={18} />
-                          )}
-                        </button>
+                        {u.role === 'ADMIN' ? (
+                          <span title="System Admin accounts cannot be selected or deleted">
+                            <Shield size={18} className="text-amber-500/70 cursor-not-allowed" />
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => toggleSelectOne(u.id)}
+                            className="text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer"
+                          >
+                            {isSelected ? (
+                              <CheckSquare size={18} className="text-amber-600" />
+                            ) : (
+                              <Square size={18} />
+                            )}
+                          </button>
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <div className="font-semibold text-[var(--text-primary)]">{u.name}</div>
@@ -383,42 +435,49 @@ export function UserManagement() {
                         {u.kycStatus || 'N/A'}
                       </td>
                       <td className="px-6 py-4 text-right space-x-2">
-                        {u.role !== 'ADMIN' && (
-                          <button
-                            onClick={() => changeRole(u, u.role === 'DRIVER' ? 'RIDER' : 'DRIVER')}
-                            disabled={actionLoading === u.id}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border border-gray-300 text-gray-700 bg-gray-50 hover:bg-gray-100 transition-all cursor-pointer"
-                            title="Toggle role between Rider and Driver"
-                          >
-                            Set as {u.role === 'DRIVER' ? 'Rider' : 'Driver'}
-                          </button>
+                        {u.role === 'ADMIN' ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-amber-100/70 text-amber-800 border border-amber-300">
+                            <Shield size={13} />
+                            System Admin (Protected)
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => changeRole(u, u.role === 'DRIVER' ? 'RIDER' : 'DRIVER')}
+                              disabled={actionLoading === u.id}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border border-gray-300 text-gray-700 bg-gray-50 hover:bg-gray-100 transition-all cursor-pointer"
+                              title="Toggle role between Rider and Driver"
+                            >
+                              Set as {u.role === 'DRIVER' ? 'Rider' : 'Driver'}
+                            </button>
+                            <button
+                              onClick={() => toggleStatus(u)}
+                              disabled={actionLoading === u.id}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
+                                u.status === 'ACTIVE'
+                                  ? 'border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100'
+                                  : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {actionLoading === u.id ? (
+                                <RefreshCw size={14} className="animate-spin" />
+                              ) : u.status === 'ACTIVE' ? (
+                                <UserX size={14} />
+                              ) : (
+                                <UserCheck size={14} />
+                              )}
+                              {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                            </button>
+                            <button
+                              onClick={() => setConfirmModal({ type: 'single-delete', targetUser: u })}
+                              disabled={actionLoading === u.id}
+                              className="inline-flex items-center p-1.5 rounded text-xs font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition-all cursor-pointer"
+                              title="Delete User Account"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
                         )}
-                        <button
-                          onClick={() => toggleStatus(u)}
-                          disabled={actionLoading === u.id}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
-                            u.status === 'ACTIVE'
-                              ? 'border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100'
-                              : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                          }`}
-                        >
-                          {actionLoading === u.id ? (
-                            <RefreshCw size={14} className="animate-spin" />
-                          ) : u.status === 'ACTIVE' ? (
-                            <UserX size={14} />
-                          ) : (
-                            <UserCheck size={14} />
-                          )}
-                          {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                        </button>
-                        <button
-                          onClick={() => setConfirmModal({ type: 'single-delete', targetUser: u })}
-                          disabled={actionLoading === u.id}
-                          className="inline-flex items-center p-1.5 rounded text-xs font-medium border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition-all cursor-pointer"
-                          title="Delete User Account"
-                        >
-                          <Trash2 size={14} />
-                        </button>
                       </td>
                     </tr>
                   );

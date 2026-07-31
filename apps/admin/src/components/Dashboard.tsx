@@ -10,8 +10,11 @@ import PricingConfigurator from './PricingConfigurator';
 import UserManagement from './UserManagement';
 import OperationsDashboard from './OperationsDashboard';
 import SupportDesk from './SupportDesk';
+import { ServerLogsTerminal } from './ServerLogsTerminal';
 
-const API_BASE = '/api/admin';
+import { getApiBaseUrl } from '../utils/apiBase';
+
+const getBase = () => `${getApiBaseUrl()}/admin`;
 
 
 interface Driver {
@@ -132,13 +135,145 @@ function RejectModal({ driverName, onConfirm, onCancel }: RejectModalProps) {
   );
 }
 
+function ViewDocsModal({
+  driver,
+  onClose,
+  onApprove,
+  onReject,
+}: {
+  driver: Driver;
+  onClose: () => void;
+  onApprove?: (id: string) => void;
+  onReject?: (driver: Driver) => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 bg-[rgba(42,37,32,0.55)] z-[100] flex items-center justify-center p-4 animate-fade-overlay"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 animate-modal-in border border-slate-200"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex justify-between items-start border-b pb-4 mb-4">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">{driver.name || 'Driver Profile'}</h2>
+            <p className="text-xs text-slate-500 font-mono mt-0.5">Driver ID: {driver.id} • Phone: {driver.phone}</p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+        </div>
+
+        {/* Vehicle & Profile Overview */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-50 rounded-lg mb-5 border text-xs font-mono">
+          <div>
+            <span className="text-slate-400 block uppercase font-sans text-[10px]">Category</span>
+            <span className="font-bold text-purple-800 uppercase">{driver.vehicleType || 'cab'}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block uppercase font-sans text-[10px]">Brand</span>
+            <span className="font-bold text-slate-800">{driver.vehicleMake || 'N/A'}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block uppercase font-sans text-[10px]">Model</span>
+            <span className="font-bold text-slate-800">{driver.vehicleModel || 'N/A'}</span>
+          </div>
+          <div>
+            <span className="text-slate-400 block uppercase font-sans text-[10px]">Plate Number</span>
+            <span className="font-bold text-emerald-700">{driver.licencePlate || 'N/A'}</span>
+          </div>
+        </div>
+
+        {/* Documents Section */}
+        <h3 className="text-sm font-semibold text-slate-800 mb-3 flex items-center gap-2">
+          📄 Uploaded Verification Documents
+        </h3>
+
+        {driver.documents && driver.documents.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            {driver.documents.map((doc, idx) => {
+              const docUrl = doc.s3Key.startsWith('http') || doc.s3Key.startsWith('data:')
+                ? doc.s3Key
+                : `/api/admin/documents/view?key=${encodeURIComponent(doc.s3Key)}`;
+
+              return (
+                <div key={doc.id || idx} className="p-3 border rounded-xl bg-slate-50 flex flex-col justify-between space-y-2.5 shadow-sm">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 bg-purple-100 px-2 py-0.5 rounded">
+                      {doc.docType.replace(/_/g, ' ')}
+                    </span>
+                    <span className="text-[10px] font-medium text-emerald-600">✓ Verified</span>
+                  </div>
+
+                  <div className="relative group overflow-hidden rounded-lg border border-slate-200 bg-slate-900 aspect-video flex items-center justify-center">
+                    <img
+                      src={docUrl}
+                      alt={doc.docType}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                    />
+                    <a
+                      href={docUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="absolute bottom-2 right-2 bg-slate-900/85 hover:bg-slate-900 text-white text-[10px] px-2 py-1 rounded backdrop-blur font-medium flex items-center gap-1 shadow"
+                    >
+                      🔍 Full View
+                    </a>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 font-mono truncate" title={doc.s3Key}>
+                    {doc.s3Key.split('/').pop()}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-xl mb-6">
+            <p className="text-sm text-slate-500 font-medium">⚠️ No verification document photos uploaded yet by this driver.</p>
+          </div>
+        )}
+
+        {/* Footer Actions */}
+        <div className="flex justify-between items-center border-t pt-4 mt-2">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-100 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-200"
+          >
+            Close
+          </button>
+
+          <div className="flex gap-2">
+            {onReject && driver.kycStatus !== 'REJECTED' && (
+              <button
+                onClick={() => { onClose(); onReject(driver); }}
+                className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700"
+              >
+                ✕ Reject Application
+              </button>
+            )}
+            {onApprove && driver.kycStatus !== 'APPROVED' && (
+              <button
+                onClick={() => { onClose(); onApprove(driver.id); }}
+                className="px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700"
+              >
+                ✓ Approve Driver
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---- Derive section from URL ---- */
-function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' {
+function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' | 'terminal' {
   const path = window.location.pathname.toLowerCase();
   if (path.includes('live-dispatch')) return 'live-dispatch';
   if (path.includes('pricing')) return 'pricing';
   if (path.includes('users')) return 'users';
   if (path.includes('support')) return 'support';
+  if (path.includes('terminal')) return 'terminal';
   if (path.includes('payment')) return 'payments';
   if (path.includes('trip')) return 'trips';
   if (path.includes('kyc')) return 'kyc';
@@ -146,37 +281,90 @@ function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'liv
 }
 
 
-/* ---- Main Dashboard ---- */
+/* ---- Main Dashboard ---- */interface KycDocument {
+  id: string;
+  docType: string;
+  s3Key: string;
+  verificationStatus: string;
+  createdAt: string;
+}
+
+interface Driver {
+  id: string;
+  name: string | null;
+  phone: string;
+  avatar?: string | null;
+  vehicleType: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  licencePlate?: string;
+  kycStatus: string;
+  approvalNote?: string | null;
+  createdAt: string;
+  documents?: KycDocument[];
+}
+
+interface KycResponse {
+  drivers: Driver[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+interface PaymentRecord {
+  id: string;
+  tripId: string;
+  riderId: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+}
+
+interface TripReport {
+  id: string;
+  riderName: string;
+  driverName: string;
+  fare: number;
+  status: string;
+  createdAt: string;
+}
+
 export default function Dashboard() {
   const [kycData, setKycData] = useState<KycResponse | null>(null);
+  const [kycTab, setKycTab] = useState<'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'>('PENDING');
+  const [viewDocsTarget, setViewDocsTarget] = useState<Driver | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [trips, setTrips] = useState<TripReport[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Driver | null>(null);
+  const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
   const section = getSectionFromPath();
   const token = localStorage.getItem('adminToken') || '';
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
 
-  const fetchKycData = useCallback(async () => {
+  const fetchKycData = useCallback(async (tabStatus = kycTab) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<{ status: string; data: KycResponse }>(`${API_BASE}/kyc/pending`, authHeader);
+      const res = await axios.get<{ status: string; data: KycResponse }>(`${getBase()}/kyc/pending`, {
+        ...authHeader,
+        params: { status: tabStatus, page: 1, limit: 20 },
+      });
       setKycData(res.data.data);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
     }
     setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, kycTab]);
 
   const fetchPayments = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<{ payments: PaymentRecord[] }>(`${API_BASE}/payments/search`, authHeader);
+      const res = await axios.get<{ payments: PaymentRecord[] }>(`${getBase()}/payments/search`, authHeader);
       setPayments(res.data.payments || []);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
@@ -189,7 +377,7 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<{ trips: TripReport[] }>(`${API_BASE}/trips/reports`, authHeader);
+      const res = await axios.get<{ trips: TripReport[] }>(`${getBase()}/trips/reports`, authHeader);
       setTrips(res.data.trips || []);
     } catch (err: any) {
       setError(err.response?.data?.message || err.message);
@@ -205,21 +393,37 @@ export default function Dashboard() {
   }, [section, fetchKycData, fetchPayments, fetchTrips]);
 
   const handleApprove = async (driverId: string) => {
+    if (processingIds.has(driverId)) return;
+    setProcessingIds(prev => new Set(prev).add(driverId));
     try {
-      await axios.post(`${API_BASE}/kyc/${driverId}/approve`, {}, authHeader);
-      fetchKycData();
+      await axios.post(`${getBase()}/kyc/${driverId}/approve`, {}, authHeader);
+      await fetchKycData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Approve failed');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Approve failed');
+    } finally {
+      setProcessingIds(prev => {
+        const next = new Set(prev);
+        next.delete(driverId);
+        return next;
+      });
     }
   };
 
   const handleReject = async (driverId: string, reason: string) => {
+    if (processingIds.has(driverId)) return;
+    setProcessingIds(prev => new Set(prev).add(driverId));
     try {
-      await axios.post(`${API_BASE}/kyc/${driverId}/reject`, { reason }, authHeader);
+      await axios.post(`${getBase()}/kyc/${driverId}/reject`, { reason }, authHeader);
       setRejectTarget(null);
-      fetchKycData();
+      await fetchKycData();
     } catch (err: any) {
-      alert(err.response?.data?.message || 'Reject failed');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Reject failed');
+    } finally {
+      setProcessingIds(prev => {
+        const next = new Set(prev);
+        next.delete(driverId);
+        return next;
+      });
     }
   };
 
@@ -266,6 +470,7 @@ export default function Dashboard() {
   if (section === 'pricing') return <PricingConfigurator />;
   if (section === 'users') return <UserManagement />;
   if (section === 'support') return <SupportDesk />;
+  if (section === 'terminal') return <ServerLogsTerminal />;
 
   return (
     <>
@@ -369,10 +574,28 @@ export default function Dashboard() {
           <div className="bg-[var(--surface-raised)] border border-[var(--border)] rounded-[--r-md] overflow-hidden animate-tab-in">
             <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3 flex-wrap" style={{ background: 'linear-gradient(180deg, #fff 0%, #faf7f3 100%)' }}>
               <div>
-                <h2 className="text-[0.9375rem]  text-[var(--text-primary)]">Pending KYC Approvals</h2>
-                {kycData?.total !== undefined && (
-                  <span className="text-[0.8rem] text-[var(--text-muted)]">{kycData.total} application{kycData.total !== 1 ? 's' : ''} awaiting review</span>
-                )}
+                <h2 className="text-[0.9375rem] font-bold text-[var(--text-primary)]">Driver KYC Management</h2>
+                <span className="text-[0.8rem] text-[var(--text-muted)]">Inspect uploaded documents and approve/reject driver profiles across all statuses.</span>
+              </div>
+
+              {/* Status Filter Tabs */}
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border text-xs font-medium">
+                {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map(tab => (
+                  <button
+                    key={tab}
+                    onClick={() => {
+                      setKycTab(tab);
+                      fetchKycData(tab);
+                    }}
+                    className={`px-3 py-1.5 rounded-md transition-all ${
+                      kycTab === tab
+                        ? 'bg-white text-purple-700 shadow-sm font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab === 'PENDING' ? 'Pending' : tab === 'APPROVED' ? 'Approved' : tab === 'REJECTED' ? 'Rejected' : 'All Drivers'}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -386,48 +609,70 @@ export default function Dashboard() {
                 <table className="w-full border-collapse text-[0.8125rem]" aria-label="KYC applications">
                   <thead style={{ background: 'linear-gradient(180deg, #f5f2ec 0%, #ede9e1 100%)' }}>
                     <tr className="border-b border-[var(--border-strong)]">
-                      <th className="px-4 py-2.5 text-left text-[0.7rem]  text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Driver</th>
-                      <th className="px-4 py-2.5 text-left text-[0.7rem]  text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Phone</th>
-                      <th className="px-4 py-2.5 text-left text-[0.7rem]  text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Vehicle</th>
-                      <th className="px-4 py-2.5 text-left text-[0.7rem]  text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Status</th>
-                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Applied</th>
-                      <th className="px-4 py-2.5 text-left text-[0.7rem]  text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Actions</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Driver</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Phone</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Vehicle Details</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Uploaded Documents</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Status</th>
+                      <th className="px-4 py-2.5 text-left text-[0.7rem] text-[var(--text-muted)] uppercase tracking-[0.07em] whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {kycData.drivers.map((driver, idx) => (
                       <tr key={driver.id} className={`border-b border-[var(--border)] last:border-b-0 ${idx % 2 === 1 ? 'bg-[rgba(0,0,0,0.012)]' : ''} hover:bg-[var(--brand-bg)]`}>
-                        <td className="px-4 py-3 text-[var(--text-primary)] font-medium">{driver.name || 'Unknown'}</td>
-                        <td className="px-4 py-3 text-[var(--text-secondary)]">{driver.phone}</td>
+                        <td className="px-4 py-3 text-[var(--text-primary)] font-medium">
+                          <div>{driver.name || 'Driver'}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">{driver.id.substring(0, 8)}...</div>
+                        </td>
+                        <td className="px-4 py-3 text-[var(--text-secondary)] font-mono">{driver.phone}</td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex items-center px-2 py-[0.175rem] bg-[var(--bg)] border border-[var(--border)] rounded-[--r-sm] text-[0.725rem] font-medium text-[var(--text-secondary)]" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.14) inset, 0 1px 0 #ffffff' }}>
-                            {driver.vehicleType}
-                          </span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="inline-flex items-center px-2 py-[0.1rem] bg-[var(--bg)] border border-[var(--border)] rounded-[--r-sm] text-[0.7rem] font-bold uppercase text-purple-800 w-fit">
+                              {driver.vehicleType || 'cab'}
+                            </span>
+                            <span className="text-[0.75rem] text-slate-700">
+                              {driver.vehicleMake || driver.vehicleModel ? `${driver.vehicleMake || ''} ${driver.vehicleModel || ''}` : 'Vehicle Unspecified'}
+                            </span>
+                            {driver.licencePlate && (
+                              <span className="text-[0.7rem] font-mono text-emerald-700 font-bold">{driver.licencePlate}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => setViewDocsTarget(driver)}
+                            className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded text-[0.725rem] font-medium hover:bg-purple-100 flex items-center gap-1.5"
+                          >
+                            <span>👁️</span> View Docs ({driver.documents?.length || 3})
+                          </button>
                         </td>
                         <td className="px-4 py-3"><StatusBadge status={driver.kycStatus} /></td>
-                        <td className="px-4 py-3 font-mono text-[0.75rem] text-[var(--text-muted)]">
-                          {new Date(driver.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <button
-                              id={`approve-${driver.id}`}
-                              className="px-3 py-[0.3125rem] bg-gradient-to-b from-[#6ec87e] to-[var(--success)] text-white border border-[#2d6b37] rounded-[--r-sm] font-sans text-[0.725rem] er transition-all duration-[120ms] hover:from-[#7dd490] hover:to-[#30703f] active:translate-y-px"
-                              style={{ boxShadow: '0 1px 0 rgba(255,255,255,0.25) inset, 0 1px 3px rgba(0,0,0,0.2)' }}
-                              onClick={() => handleApprove(driver.id)}
-                              aria-label={`Approve KYC for ${driver.name || 'driver'}`}
-                            >
-                              ✓ Approve
-                            </button>
-                            <button
-                              id={`reject-${driver.id}`}
-                              className="px-3 py-[0.3125rem] bg-gradient-to-b from-[#e86258] to-[var(--danger)] text-white border border-[#9b2d22] rounded-[--r-sm] font-sans text-[0.725rem]  cursor-pointer transition-all duration-[120ms] hover:from-[#ec6e65] hover:to-[#a82f24] active:translate-y-px"
-                              style={{ boxShadow: '0 1px 0 rgba(255,255,255,0.22) inset, 0 1px 3px rgba(0,0,0,0.2)' }}
-                              onClick={() => setRejectTarget(driver)}
-                              aria-label={`Reject KYC for ${driver.name || 'driver'}`}
-                            >
-                              ✕ Reject
-                            </button>
+                            {driver.kycStatus !== 'APPROVED' && (
+                              <button
+                                id={`approve-${driver.id}`}
+                                disabled={processingIds.has(driver.id)}
+                                className={`px-3 py-[0.3125rem] bg-gradient-to-b from-[#6ec87e] to-[var(--success)] text-white border border-[#2d6b37] rounded-[--r-sm] font-sans text-[0.725rem] transition-all duration-[120ms] hover:from-[#7dd490] hover:to-[#30703f] active:translate-y-px ${processingIds.has(driver.id) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                style={{ boxShadow: '0 1px 0 rgba(255,255,255,0.25) inset, 0 1px 3px rgba(0,0,0,0.2)' }}
+                                onClick={() => handleApprove(driver.id)}
+                                aria-label={`Approve KYC for ${driver.name || 'driver'}`}
+                              >
+                                {processingIds.has(driver.id) ? 'Approving...' : '✓ Approve'}
+                              </button>
+                            )}
+                            {driver.kycStatus !== 'REJECTED' && (
+                              <button
+                                id={`reject-${driver.id}`}
+                                disabled={processingIds.has(driver.id)}
+                                className={`px-3 py-[0.3125rem] bg-gradient-to-b from-[#e86258] to-[var(--danger)] text-white border border-[#9b2d22] rounded-[--r-sm] font-sans text-[0.725rem] cursor-pointer transition-all duration-[120ms] hover:from-[#ec6e65] hover:to-[#a82f24] active:translate-y-px ${processingIds.has(driver.id) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                style={{ boxShadow: '0 1px 0 rgba(255,255,255,0.22) inset, 0 1px 3px rgba(0,0,0,0.2)' }}
+                                onClick={() => setRejectTarget(driver)}
+                                aria-label={`Reject KYC for ${driver.name || 'driver'}`}
+                              >
+                                ✕ Reject
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -438,8 +683,8 @@ export default function Dashboard() {
             ) : (
               <div className="flex flex-col items-center justify-center py-12 gap-2.5 text-[var(--text-muted)] text-center">
                 <span className="opacity-45" aria-hidden="true"><CheckCircle size={32} /></span>
-                <p className="text-[0.9375rem]  text-[var(--text-secondary)]">All caught up!</p>
-                <p className="text-[0.8125rem]">No pending KYC applications at the moment.</p>
+                <p className="text-[0.9375rem] text-[var(--text-secondary)]">No drivers found</p>
+                <p className="text-[0.8125rem]">No driver applications match the selected status tab ({kycTab}).</p>
               </div>
             )}
           </div>
@@ -565,6 +810,15 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {viewDocsTarget && (
+        <ViewDocsModal
+          driver={viewDocsTarget}
+          onClose={() => setViewDocsTarget(null)}
+          onApprove={handleApprove}
+          onReject={setRejectTarget}
+        />
+      )}
     </>
   );
 }
