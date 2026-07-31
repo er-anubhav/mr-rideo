@@ -31,7 +31,6 @@ export const useAdminDashboard = () => {
         setError('Failed to load KYC data');
         setLoading(false);
       }
-      loadKycData();
     };
     loadKycData();
   }, [user]);
