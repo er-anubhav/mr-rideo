@@ -1,4 +1,5 @@
 import { DriverState } from '../../../state/memory_store';
+export declare function normalizeVehicleType(rawType?: string): 'bike' | 'auto' | 'cab' | 'cab_xl';
 export interface ScoredDriver {
     id: string;
     lat: number;
@@ -15,4 +16,5 @@ export declare class MatchingService {
     private static queryGoEngine;
     static updateDriverLocation(driverId: string, lat: number, lng: number, heading?: number): Promise<void>;
     static setDriverAvailability(driverId: string, status: DriverState['status']): Promise<void>;
+    static dispatchPendingTrips(): Promise<void>;
 }

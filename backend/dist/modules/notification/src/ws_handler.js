@@ -107,6 +107,8 @@ async function handleWebSocketConnection(connection, request) {
     }
     let registeredId = user.userId;
     let registeredRole = user.role;
+    // Store socket in memoryStore immediately upon connection
+    memory_store_1.memoryStore.setSocket(registeredId, socket);
     logger_1.logger.info({ socketId, userId: registeredId, role: registeredRole }, 'New WebSocket connection established');
     socket.on('message', async (rawMessage) => {
         try {
@@ -118,38 +120,43 @@ async function handleWebSocketConnection(connection, request) {
                     socket.send(JSON.stringify({ error: 'Unauthorized role' }));
                     return;
                 }
-                // Detect vehicle type based on vehicle name
-                const vehicleName = message.vehicleName || 'Bajaj Pulsar 150';
-                let vehicleType = 'bike';
-                if (vehicleName.toLowerCase().includes('auto')) {
-                    vehicleType = 'auto';
-                }
-                else if (vehicleName.toLowerCase().includes('cab') || vehicleName.toLowerCase().includes('car') || vehicleName.toLowerCase().includes('swift')) {
-                    vehicleType = 'cab';
-                }
+                // Fetch actual user & profile from DB
+                const dbUser = await prisma_1.prisma.user.findUnique({
+                    where: { id: registeredId },
+                    include: { driverProfile: true },
+                }).catch(() => null);
+                const driverName = message.driverName || dbUser?.name || 'Driver Partner';
+                const driverPhone = message.driverPhone || dbUser?.phone || '';
+                const licencePlate = message.vehicleNumber || dbUser?.driverProfile?.licencePlate || '';
+                const vMake = dbUser?.driverProfile?.vehicleMake || '';
+                const vModel = dbUser?.driverProfile?.vehicleModel || '';
+                const vehicleName = message.vehicleName || (vMake ? `${vMake} ${vModel}`.trim() : 'Vehicle');
+                const vehicleType = (0, matching_1.normalizeVehicleType)(dbUser?.driverProfile?.vehicleType || message.vehicleType || 'cab');
                 const lat = message.driverLat || 26.8467;
                 const lng = message.driverLng || 80.9462;
                 const pipeline = redis_1.redisClient.pipeline();
                 pipeline.geoadd('drivers:geo', lng, lat, registeredId);
                 pipeline.hset(`driver:data:${registeredId}`, {
                     driverId: registeredId,
-                    name: message.driverName || 'Vikram Singh',
-                    phone: message.driverPhone || '+918888888888',
-                    vehicleNumber: message.vehicleNumber || 'UP32-AB-9999',
+                    name: driverName,
+                    phone: driverPhone,
+                    vehicleNumber: licencePlate,
                     vehicleName: vehicleName,
                     vehicleType: vehicleType,
                     lat: lat.toString(),
                     lng: lng.toString(),
                     status: 'ONLINE',
-                    rating: '4.8',
-                    acceptanceRate: '0.9',
-                    cancellationRate: '0.05',
+                    rating: '5.0',
+                    acceptanceRate: '0.95',
+                    cancellationRate: '0.00',
                     lastSeen: Date.now().toString(),
                 });
                 await pipeline.exec();
                 memory_store_1.memoryStore.setSocket(registeredId, socket);
                 logger_1.logger.info({ driverId: registeredId, vehicleType }, 'Driver registered successfully in Redis');
                 socket.send(JSON.stringify({ type: 'registered', status: 'success', driverId: registeredId }));
+                // Immediately trigger pending trip dispatch in case a rider is waiting!
+                matching_1.MatchingService.dispatchPendingTrips().catch((err) => logger_1.logger.error({ err }, 'Error dispatching pending trips on driver register'));
                 return;
             }
             if (type === 'request_ride') {
@@ -159,14 +166,13 @@ async function handleWebSocketConnection(connection, request) {
                 }
                 memory_store_1.memoryStore.setSocket(registeredId, socket);
                 const { pickupLat, pickupLng, destLat, destLng, vehicleName, price } = message;
-                let targetType = 'bike';
-                if (vehicleName?.toLowerCase().includes('auto')) {
-                    targetType = 'auto';
-                }
-                else if (vehicleName?.toLowerCase().includes('cab') || vehicleName?.toLowerCase().includes('car') || vehicleName?.toLowerCase().includes('prime')) {
-                    targetType = 'cab';
-                }
+                const targetType = (0, matching_1.normalizeVehicleType)(vehicleName || message.vehicleType);
                 logger_1.logger.info({ riderId: registeredId, targetType }, 'Rider requesting a ride');
+                // Cancel any prior pending REQUESTED trips for this rider so ghost trips don't linger
+                await prisma_1.prisma.trip.updateMany({
+                    where: { riderId: registeredId, status: 'REQUESTED' },
+                    data: { status: 'CANCELLED', cancellationReason: 'Superceded by new ride request' },
+                }).catch((err) => logger_1.logger.warn({ err }, 'Error superceding prior pending trips'));
                 // Create the trip in status REQUESTED
                 const trip = await trip_1.TripService.createTrip({
                     riderId: registeredId,
@@ -178,6 +184,7 @@ async function handleWebSocketConnection(connection, request) {
                     dropoffAddress: message.dropoffAddress || 'Lucknow Airport (LKO)',
                     price: price || 150.0,
                     vehicleType: targetType,
+                    fixedOtp: message.fixedOtp || message.otp,
                 });
                 // Query matching engine for available drivers
                 const matchedDrivers = await matching_1.MatchingService.findDrivers(pickupLat, pickupLng, targetType);
@@ -210,12 +217,25 @@ async function handleWebSocketConnection(connection, request) {
                     logger_1.logger.info({ driverId: bestDriver.id, tripId: trip.id }, 'Dispatched trip to online driver via Redis PubSub and FCM');
                 }
                 else {
-                    logger_1.logger.warn('No active drivers connected.');
-                    socket.send(JSON.stringify({
-                        type: 'no_drivers_available',
-                        message: 'No drivers available in your area.'
-                    }));
+                    logger_1.logger.warn('No active drivers connected immediately. Trip stored as REQUESTED for background matching.');
                 }
+                return;
+            }
+            if (type === 'cancel_ride') {
+                const { tripId, reason } = message;
+                if (tripId) {
+                    await trip_1.TripService.cancelTrip(tripId, reason || 'Rider cancelled', registeredId).catch(() => { });
+                }
+                else {
+                    // Cancel any active REQUESTED trip for this rider
+                    const activeTrip = await prisma_1.prisma.trip.findFirst({
+                        where: { riderId: registeredId, status: 'REQUESTED' },
+                    });
+                    if (activeTrip) {
+                        await trip_1.TripService.cancelTrip(activeTrip.id, reason || 'Rider cancelled', registeredId).catch(() => { });
+                    }
+                }
+                socket.send(JSON.stringify({ type: 'ride_cancelled', status: 'success' }));
                 return;
             }
             if (type === 'subscribe_nearby') {
@@ -235,6 +255,8 @@ async function handleWebSocketConnection(connection, request) {
                     await matching_1.MatchingService.updateDriverLocation(registeredId, latitude, longitude, heading);
                     // Broadcast to all subscribed riders since a driver location has changed!
                     broadcastNearbyDriversToRiders();
+                    // Check if any riders are waiting for a ride in this area!
+                    matching_1.MatchingService.dispatchPendingTrips().catch((err) => logger_1.logger.error({ err }, 'Error dispatching pending trips on driver location update'));
                     // Find active trip to notify rider of ETA updates
                     const activeTrip = await prisma_1.prisma.trip.findFirst({
                         where: {
@@ -250,8 +272,6 @@ async function handleWebSocketConnection(connection, request) {
                             lng: longitude,
                             eta: activeTrip.status === 'IN_PROGRESS' ? '8 mins' : '2 mins',
                         });
-                        // Note: Trip lifecycle transitions (ARRIVED, IN_PROGRESS, COMPLETED)
-                        // are now exclusively handled by explicit Driver REST API endpoints.
                     }
                 }
                 return;
@@ -272,6 +292,7 @@ async function handleWebSocketConnection(connection, request) {
                 exports.activeRiderSubscriptions.delete(registeredId);
                 if (registeredRole === 'DRIVER') {
                     matching_1.MatchingService.setDriverAvailability(registeredId, 'OFFLINE');
+                    redis_1.redisClient.zrem('drivers:geo', registeredId).catch(() => { });
                 }
             }
             resolve();

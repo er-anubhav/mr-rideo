@@ -5,9 +5,9 @@ import { logger } from '../shared/logger';
 import { prisma } from '../shared/prisma';
 
 // In-memory data store for Driver Profile & KYC when explicit tables are pending
-const driverProfileStore = new Map<string, any>();
-const driverKycStore = new Map<string, any>();
-const driverEarningsStore = new Map<string, any>();
+export const driverProfileStore = new Map<string, any>();
+export const driverKycStore = new Map<string, any>();
+export const driverEarningsStore = new Map<string, any>();
 
 export async function driverApiRoutes(server: FastifyInstance) {
   server.addHook('preHandler', verifyJwtMiddleware);
@@ -29,16 +29,24 @@ export async function driverApiRoutes(server: FastifyInstance) {
 
       const storeProfile = driverProfileStore.get(user.userId) || {};
 
-      return reply.code(200).send({
-        status: 'success',
+      const profile = {
+        id: user.userId,
         driverId: user.userId,
         name: dbUser.name || user.name || storeProfile.name || '',
         phone: dbUser.phone || user.phone || storeProfile.phone || '',
+        avatarUrl: dbUser.avatarUrl || null,
         rating: storeProfile.rating ?? 5.0,
+        vehicleType: dbUser.driverProfile?.vehicleType || storeProfile.vehicleType || 'cab',
         vehicleMake: dbUser.driverProfile?.vehicleMake || storeProfile.vehicleMake || '',
         vehicleModel: dbUser.driverProfile?.vehicleModel || storeProfile.vehicleModel || '',
         vehicleNumber: dbUser.driverProfile?.licencePlate || storeProfile.vehicleNumber || '',
         upiId: dbUser.driverProfile?.upiId || storeProfile.upiId || '',
+      };
+
+      return reply.code(200).send({
+        status: 'success',
+        ...profile,
+        profile,
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -50,31 +58,56 @@ export async function driverApiRoutes(server: FastifyInstance) {
       const user = (request as any).user;
       const body = (request.body as any) || {};
 
-      const storeProfile = driverProfileStore.get(user.userId) || {};
-      const updated = {
-        ...storeProfile,
-        ...(body.vehicleMake ? { vehicleMake: body.vehicleMake } : {}),
-        ...(body.vehicleModel ? { vehicleModel: body.vehicleModel } : {}),
-        ...(body.vehicleNumber ? { vehicleNumber: body.vehicleNumber } : {}),
-        ...(body.upiId ? { upiId: body.upiId } : {}),
-      };
-      driverProfileStore.set(user.userId, updated);
+      if (body.name) {
+        await prisma.user.update({
+          where: { id: user.userId },
+          data: { name: body.name },
+        }).catch(() => {});
+      }
 
-      // Also persist to DB if driverProfile exists
-      await prisma.driverProfile.updateMany({
+      await prisma.driverProfile.upsert({
         where: { driverId: user.userId },
-        data: {
+        update: {
+          ...(body.vehicleType ? { vehicleType: body.vehicleType } : {}),
           ...(body.vehicleMake ? { vehicleMake: body.vehicleMake } : {}),
           ...(body.vehicleModel ? { vehicleModel: body.vehicleModel } : {}),
           ...(body.vehicleNumber ? { licencePlate: body.vehicleNumber } : {}),
           ...(body.upiId ? { upiId: body.upiId } : {}),
         },
+        create: {
+          driverId: user.userId,
+          vehicleType: body.vehicleType || 'cab',
+          vehicleMake: body.vehicleMake || '',
+          vehicleModel: body.vehicleModel || '',
+          licencePlate: body.vehicleNumber || '',
+          upiId: body.upiId || '',
+          kycStatus: 'PENDING',
+        },
       }).catch(() => {});
+
+      const dbUser = await prisma.user.findUnique({
+        where: { id: user.userId },
+        include: { driverProfile: true },
+      });
+
+      const profile = {
+        id: user.userId,
+        driverId: user.userId,
+        name: dbUser?.name || body.name || '',
+        phone: dbUser?.phone || user.phone || '',
+        avatarUrl: dbUser?.avatarUrl || null,
+        rating: 5.0,
+        vehicleType: dbUser?.driverProfile?.vehicleType || body.vehicleType || 'cab',
+        vehicleMake: dbUser?.driverProfile?.vehicleMake || body.vehicleMake || '',
+        vehicleModel: dbUser?.driverProfile?.vehicleModel || body.vehicleModel || '',
+        vehicleNumber: dbUser?.driverProfile?.licencePlate || body.vehicleNumber || '',
+        upiId: dbUser?.driverProfile?.upiId || body.upiId || '',
+      };
 
       return reply.code(200).send({
         status: 'success',
-        driverId: user.userId,
-        ...updated,
+        ...profile,
+        profile,
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -99,34 +132,40 @@ export async function driverApiRoutes(server: FastifyInstance) {
         return reply.code(401).send({ error: 'User account not found' });
       }
 
+      const storeProfile = driverProfileStore.get(user.userId) || {};
+      const storeKyc = driverKycStore.get(user.userId) || {};
+      const hasVehicle = !!(dbUser.driverProfile?.licencePlate || storeProfile.vehicleNumber || storeProfile.vehicleMake);
+
       if (dbUser.driverProfile) {
         const dbStatus = dbUser.driverProfile.kycStatus?.toUpperCase();
         let statusStr = 'not_submitted';
         if (dbStatus === 'APPROVED') statusStr = 'approved';
         else if (dbStatus === 'REJECTED') statusStr = 'rejected';
         else if (dbStatus === 'PENDING') statusStr = 'under_review';
+        else if (hasVehicle) statusStr = 'docs_pending';
 
         return reply.code(200).send({
           status: 'success',
           kyc: {
             status: statusStr,
+            hasVehicleDetails: hasVehicle,
           },
         });
       }
 
       // Fallback to in-memory store ONLY if user exists in DB
-      const kyc = driverKycStore.get(user.userId);
-      if (kyc && kyc.status) {
-        return reply.code(200).send({
-          status: 'success',
-          kyc,
-        });
+      let statusStr = 'not_submitted';
+      if (storeKyc.status === 'under_review') {
+        statusStr = 'under_review';
+      } else if (hasVehicle) {
+        statusStr = 'docs_pending';
       }
 
       return reply.code(200).send({
         status: 'success',
         kyc: {
-          status: 'not_submitted',
+          status: statusStr,
+          hasVehicleDetails: hasVehicle,
         },
       });
     } catch (err: any) {
@@ -138,6 +177,12 @@ export async function driverApiRoutes(server: FastifyInstance) {
     try {
       const user = (request as any).user;
       const body = (request.body as any) || {};
+      if (body.name) {
+        await prisma.user.update({
+          where: { id: user.userId },
+          data: { name: body.name },
+        }).catch(() => {});
+      }
 
       // Upsert in DB so admin dashboard and kyc status endpoint both see PENDING
       await prisma.driverProfile.upsert({
@@ -159,19 +204,9 @@ export async function driverApiRoutes(server: FastifyInstance) {
         },
       });
 
-      const kycData = {
-        status: 'under_review',
-        vehicleMake: body.vehicleMake,
-        vehicleModel: body.vehicleModel,
-        vehicleNumber: body.vehicleNumber,
-        submittedAt: new Date().toISOString(),
-      };
-      driverKycStore.set(user.userId, kycData);
-
       return reply.code(200).send({
         status: 'success',
         message: 'KYC documents submitted successfully. Under review.',
-        kyc: kycData,
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
@@ -182,14 +217,45 @@ export async function driverApiRoutes(server: FastifyInstance) {
   server.get('/api/driver/earnings', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const user = (request as any).user;
-      const earnings = driverEarningsStore.get(user.userId) || {
-        totalEarnings: 1240.50,
-        tripsCompleted: 4,
-        onlineHours: 8.4,
-        nextPayoutDate: 'Monday, Aug 3',
-        history: [],
+
+      const completedRides = await prisma.trip.findMany({
+        where: {
+          driverId: user.userId,
+          status: 'COMPLETED',
+        },
+        include: { rider: true },
+        orderBy: { createdAt: 'desc' },
+      }).catch(() => []);
+
+      const totalEarnings = completedRides.reduce((sum: number, r: any) => sum + (Number(r.finalFare) || Number(r.estimatedFare) || 0) * 0.82, 0);
+      const totalDistanceKm = completedRides.reduce((sum: number, r: any) => sum + (Number(r.distanceKm) || 0), 0);
+      const tripsCompleted = completedRides.length;
+
+      const now = new Date();
+      const dayOfWeek = now.getDay();
+      const daysUntilMonday = (8 - (dayOfWeek === 0 ? 7 : dayOfWeek)) % 7 || 7;
+      const nextMonday = new Date(now);
+      nextMonday.setDate(now.getDate() + daysUntilMonday);
+      const payoutDateStr = `Monday, ${nextMonday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+
+      const history = completedRides.map((r: any) => ({
+        id: r.id,
+        riderName: r.rider?.name || 'Passenger',
+        fare: (Number(r.finalFare) || Number(r.estimatedFare) || 0) * 0.82,
+        date: r.createdAt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+        pickup: r.pickupAddress,
+        dropoff: r.dropoffAddress,
+      }));
+
+      const earnings = {
+        totalEarnings,
+        tripsCompleted,
+        onlineHours: tripsCompleted > 0 ? parseFloat((tripsCompleted * 0.6).toFixed(1)) : 0.0,
+        distanceKm: parseFloat(totalDistanceKm.toFixed(1)),
+        nextPayoutDate: payoutDateStr,
+        history,
       };
-      driverEarningsStore.set(user.userId, earnings);
+
       return reply.code(200).send({
         status: 'success',
         earnings,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
   Car, Search, Navigation, Server, Users, DollarSign,
@@ -43,11 +43,22 @@ export default function OperationsDashboard() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   const fetchOverview = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setError(null);
     try {
       const token = localStorage.getItem('adminToken') || '';
-      const authHeader = { headers: { Authorization: `Bearer ${token}` } };
+      const authHeader = {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      };
       const [fleetRes, queueRes, tripsRes, healthRes, kycRes] = await Promise.allSettled([
         axios.get('/api/admin/fleet/live', authHeader),
         axios.get('/api/admin/matching/queue', authHeader),
@@ -56,11 +67,15 @@ export default function OperationsDashboard() {
         axios.get('/api/admin/kyc/pending', authHeader),
       ]);
 
+      if (controller.signal.aborted) return;
+
       const drivers = fleetRes.status === 'fulfilled' ? (fleetRes.value.data.drivers || []) : [];
       const queue = queueRes.status === 'fulfilled' ? (queueRes.value.data.queue || []) : [];
       const trips = tripsRes.status === 'fulfilled' ? (tripsRes.value.data.trips || []) : [];
       const health = healthRes.status === 'fulfilled' ? (healthRes.value.data.system || null) : null;
-      const kycData = kycRes.status === 'fulfilled' ? (kycRes.value.data.drivers || []) : [];
+      const kycRaw = kycRes.status === 'fulfilled' ? kycRes.value.data : null;
+      const kycData = kycRaw?.data?.drivers || kycRaw?.drivers || [];
+      const pendingKycCount = kycRaw?.data?.pagination?.total ?? kycData.length;
 
       const onlineCount = drivers.length;
       const availCount = drivers.filter((d: any) => d.status === 'ONLINE' || d.status === 'IDLE').length;
@@ -72,21 +87,40 @@ export default function OperationsDashboard() {
         inTripDriversCount: inTripCount,
         searchingRidersCount: queue.length,
         activeTripsCount: trips.length,
-        pendingKycCount: kycData.length,
+        pendingKycCount: pendingKycCount,
         systemHealth: health,
         recentTrips: trips.slice(0, 5),
       });
     } catch (err: any) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.name === 'AbortError') return;
       setError(err.response?.data?.error || 'Failed to sync executive operations overview');
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchOverview();
-    const interval = setInterval(fetchOverview, 6000);
-    return () => clearInterval(interval);
+    let timerId: NodeJS.Timeout;
+    let isMounted = true;
+
+    const poll = async () => {
+      await fetchOverview();
+      if (isMounted) {
+        timerId = setTimeout(poll, 6000);
+      }
+    };
+
+    poll();
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timerId);
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
   }, [fetchOverview]);
 
   const navigateTo = (path: string) => {

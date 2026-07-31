@@ -1,1 +1,1 @@
-export { MatchingService, ScoredDriver } from './src/matching_service';
+export { MatchingService, ScoredDriver, normalizeVehicleType } from './src/matching_service';

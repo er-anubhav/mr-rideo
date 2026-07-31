@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from '../../../shared/config';
 
@@ -43,5 +43,27 @@ export class R2Service {
     });
 
     return getSignedUrl(s3Client, command, { expiresIn: expiresInSeconds });
+  }
+
+  public static async getObject(objectKey: string): Promise<{ body: any; contentType: string } | null> {
+    if (!s3Client || !config.CLOUDFLARE_R2_BUCKET_NAME) {
+      return null;
+    }
+    try {
+      const command = new GetObjectCommand({
+        Bucket: config.CLOUDFLARE_R2_BUCKET_NAME,
+        Key: objectKey,
+      });
+      const res = await s3Client.send(command);
+      if (res.Body) {
+        return {
+          body: res.Body,
+          contentType: res.ContentType || 'image/jpeg',
+        };
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
   }
 }

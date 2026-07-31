@@ -42,10 +42,20 @@ export class TripService {
     dropoffAddress: string;
     price: number;
     vehicleType: string;
+    fixedOtp?: string;
   }): Promise<TripState> {
     const rider = await prisma.user.findUnique({ where: { id: params.riderId } });
     if (!rider) {
       throw new NotFoundError(`Rider not found: ${params.riderId}`);
+    }
+
+    let fixedOtp = params.fixedOtp;
+    if (!fixedOtp) {
+      if (rider.phone && rider.phone.replace(/\D/g, '').length >= 4) {
+        fixedOtp = rider.phone.replace(/\D/g, '').slice(-4);
+      } else {
+        fixedOtp = Math.floor(1000 + Math.random() * 9000).toString();
+      }
     }
 
     const dbTrip = await prisma.trip.create({
@@ -61,11 +71,11 @@ export class TripService {
         dropoffLng: params.dropoffLng,
         dropoffAddress: params.dropoffAddress,
         estimatedFare: params.price,
-        riderOtp: '4820',
+        riderOtp: fixedOtp,
       },
     });
 
-    logger.info({ tripId: dbTrip.id }, 'Trip successfully written to PostgreSQL');
+    logger.info({ tripId: dbTrip.id, riderOtp: fixedOtp }, 'Trip successfully created with rider fixed OTP');
 
     const trip = mapTripToState(dbTrip, rider);
     eventBus.emit('trip.requested', trip);
@@ -226,8 +236,20 @@ export class TripService {
     // Emit trip.completed event
     eventBus.emit('trip.completed', trip);
 
-    // Set driver back to ONLINE
-    await redisClient.hset(`driver:data:${driverId}`, { status: 'ONLINE' });
+    // Set driver back to ONLINE in Redis and update drivers:geo
+    const driverData = await redisClient.hgetall(`driver:data:${driverId}`);
+    if (driverData && driverData.lat && driverData.lng) {
+      const dLat = parseFloat(driverData.lat);
+      const dLng = parseFloat(driverData.lng);
+      if (!isNaN(dLat) && !isNaN(dLng) && dLat !== 0 && dLng !== 0) {
+        await redisClient.geoadd('drivers:geo', dLng, dLat, driverId);
+      }
+    }
+    await redisClient.hset(`driver:data:${driverId}`, { status: 'ONLINE', lastSeen: Date.now().toString() });
+
+    // Trigger pending trip dispatch in case another ride is waiting!
+    const { MatchingService } = await import('../../matching');
+    MatchingService.dispatchPendingTrips().catch((err: any) => logger.error({ err }, 'Error dispatching pending trips on trip completion'));
 
     // Background Job: Process receipt and notify rider
     await receiptQueue.add('generate-receipt', { tripId, paymentId });

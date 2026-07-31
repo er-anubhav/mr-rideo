@@ -6,4 +6,8 @@ export declare class R2Service {
      * @param expiresInSeconds URL validity duration (default: 5 minutes)
      */
     static generatePresignedUploadUrl(objectKey: string, contentType: string, expiresInSeconds?: number): Promise<string>;
+    static getObject(objectKey: string): Promise<{
+        body: any;
+        contentType: string;
+    } | null>;
 }

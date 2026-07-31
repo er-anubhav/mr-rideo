@@ -47,161 +47,139 @@ export class KycService {
   }
 
   public static async approveDriver(driverId: string, approvedBy: string): Promise<void> {
-    const traceId = Math.random().toString(36).substring(7);
-    console.log(`[TRACE-SERVICE-${traceId}-1] KycService.approveDriver start - driverId: ${driverId}, approvedBy: ${approvedBy}`);
-    console.time(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
-
     const adminId = (approvedBy && approvedBy.length === 36) ? approvedBy : null;
 
-    console.log(`[TRACE-SERVICE-${traceId}-2] Checking existing driverProfile status...`);
-    console.time(`[TRACE-SERVICE-${traceId}-DB1] prisma.driverProfile.findUnique`);
-    const existingProfile = await prisma.driverProfile.findUnique({ where: { driverId } });
-    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB1] prisma.driverProfile.findUnique`);
-
-    if (existingProfile && existingProfile.kycStatus === 'APPROVED') {
-      console.log(`[TRACE-SERVICE-${traceId}-3] Driver is already APPROVED (early exit)`);
-      driverKycStore.set(driverId, { status: 'approved' });
-      logger.info({ driverId }, 'Driver KYC is already approved');
-      console.timeEnd(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
-      return;
-    }
-
-    console.log(`[TRACE-SERVICE-${traceId}-4] Querying prisma.user.findUnique...`);
-    console.time(`[TRACE-SERVICE-${traceId}-DB2] prisma.user.findUnique`);
-    let user = await prisma.user.findUnique({ where: { id: driverId } });
-    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB2] prisma.user.findUnique`);
-
-    if (!user) {
-      console.log(`[TRACE-SERVICE-${traceId}-5a] User not found. Creating user in DB...`);
-      console.time(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.create`);
-      await prisma.user.create({
+    const result = await prisma.$transaction(async (tx) => {
+      // Single-statement atomic conditional update: only update if kycStatus is NOT already APPROVED
+      const updated = await tx.driverProfile.updateMany({
+        where: {
+          driverId,
+          kycStatus: { not: 'APPROVED' },
+        },
         data: {
-          id: driverId,
-          phone: '+919999999999',
-          role: 'DRIVER',
-          status: 'ACTIVE',
+          kycStatus: 'APPROVED',
+          approvedBy: adminId,
+          approvalNote: 'Approved by admin',
+          updatedAt: new Date(),
         },
       });
-      console.timeEnd(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.create`);
-    } else {
-      console.log(`[TRACE-SERVICE-${traceId}-5b] User found. Updating user status to ACTIVE...`);
-      console.time(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.update`);
-      await prisma.user.update({
+
+      if (updated.count === 0) {
+        // Record was either already APPROVED or does not exist yet
+        const existing = await tx.driverProfile.findUnique({ where: { driverId } });
+        if (!existing) {
+          await tx.user.upsert({
+            where: { id: driverId },
+            update: { status: 'ACTIVE' },
+            create: { id: driverId, phone: '+919999999999', role: 'DRIVER', status: 'ACTIVE' },
+          });
+          // Use upsert to guarantee atomic ON CONFLICT handling if concurrent inserts occur
+          await tx.driverProfile.upsert({
+            where: { driverId },
+            update: {
+              kycStatus: 'APPROVED',
+              approvedBy: adminId,
+              approvalNote: 'Approved by admin',
+              updatedAt: new Date(),
+            },
+            create: {
+              driverId,
+              kycStatus: 'APPROVED',
+              approvedBy: adminId,
+              approvalNote: 'Approved by admin',
+              vehicleType: 'cab',
+              licencePlate: 'APPROVED',
+            },
+          });
+          return { alreadyProcessed: false };
+        }
+        return { alreadyProcessed: true };
+      }
+
+      await tx.user.upsert({
         where: { id: driverId },
-        data: {
-          status: 'ACTIVE',
-        },
+        update: { status: 'ACTIVE' },
+        create: { id: driverId, phone: '+919999999999', role: 'DRIVER', status: 'ACTIVE' },
       });
-      console.timeEnd(`[TRACE-SERVICE-${traceId}-DB3] prisma.user.update`);
-    }
 
-    console.log(`[TRACE-SERVICE-${traceId}-6] Upserting driverProfile in DB...`);
-    console.time(`[TRACE-SERVICE-${traceId}-DB4] prisma.driverProfile.upsert`);
-    await prisma.driverProfile.upsert({
-      where: { driverId },
-      update: {
-        kycStatus: 'APPROVED',
-        approvedBy: adminId,
-        approvalNote: 'Approved by admin',
-        updatedAt: new Date(),
-      },
-      create: {
-        driverId,
-        kycStatus: 'APPROVED',
-        approvedBy: adminId,
-        approvalNote: 'Approved by admin',
-        vehicleType: 'cab',
-        licencePlate: 'APPROVED',
-      },
+      return { alreadyProcessed: false };
     });
-    console.timeEnd(`[TRACE-SERVICE-${traceId}-DB4] prisma.driverProfile.upsert`);
 
     driverKycStore.set(driverId, { status: 'approved' });
-    console.log(`[TRACE-SERVICE-${traceId}-7] In-memory store updated. Emitting event bus signal...`);
-    logger.info({ driverId, approvedBy: adminId }, 'Driver KYC approved');
-
-    eventBus.emit('kyc.approved', { driverId, approvedBy: adminId });
-    console.log(`[TRACE-SERVICE-${traceId}-8] KycService.approveDriver complete!`);
-    console.timeEnd(`[TRACE-SERVICE-${traceId}] KycService.approveDriver TOTAL`);
+    if (!result.alreadyProcessed) {
+      logger.info({ driverId, approvedBy: adminId }, 'Driver KYC approved');
+      eventBus.emit('kyc.approved', { driverId, approvedBy: adminId });
+    } else {
+      logger.info({ driverId }, 'Driver KYC is already approved');
+    }
   }
 
   public static async rejectDriver(driverId: string, reason: string, approvedBy: string): Promise<void> {
-    const traceId = Math.random().toString(36).substring(7);
-    console.log(`[TRACE-REJECT-SRV-${traceId}-1] KycService.rejectDriver start - driverId: ${driverId}, approvedBy: ${approvedBy}`);
-    console.time(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
-
     const adminId = (approvedBy && approvedBy.length === 36) ? approvedBy : null;
 
-    console.log(`[TRACE-REJECT-SRV-${traceId}-2] Checking existing driverProfile status...`);
-    console.time(`[TRACE-REJECT-SRV-${traceId}-DB1] prisma.driverProfile.findUnique`);
-    const existingProfile = await prisma.driverProfile.findUnique({ where: { driverId } });
-    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB1] prisma.driverProfile.findUnique`);
-
-    if (existingProfile && existingProfile.kycStatus === 'REJECTED') {
-      console.log(`[TRACE-REJECT-SRV-${traceId}-3] Driver is already REJECTED (early exit)`);
-      driverKycStore.set(driverId, { status: 'rejected' });
-      logger.info({ driverId }, 'Driver KYC is already rejected');
-      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
-      return;
-    }
-
-    console.log(`[TRACE-REJECT-SRV-${traceId}-4] Querying prisma.user.findUnique...`);
-    console.time(`[TRACE-REJECT-SRV-${traceId}-DB2] prisma.user.findUnique`);
-    let user = await prisma.user.findUnique({ where: { id: driverId } });
-    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB2] prisma.user.findUnique`);
-
-    if (!user) {
-      console.log(`[TRACE-REJECT-SRV-${traceId}-5a] User not found. Creating user with BLOCKED status...`);
-      console.time(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.create`);
-      await prisma.user.create({
+    const result = await prisma.$transaction(async (tx) => {
+      // Single-statement atomic conditional update: only update if kycStatus is NOT already REJECTED
+      const updated = await tx.driverProfile.updateMany({
+        where: {
+          driverId,
+          kycStatus: { not: 'REJECTED' },
+        },
         data: {
-          id: driverId,
-          phone: '+919999999999',
-          role: 'DRIVER',
-          status: 'BLOCKED',
+          kycStatus: 'REJECTED',
+          approvalNote: reason || 'Rejected by admin',
+          approvedBy: adminId,
+          updatedAt: new Date(),
         },
       });
-      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.create`);
-    } else {
-      console.log(`[TRACE-REJECT-SRV-${traceId}-5b] User found. Updating user status to BLOCKED...`);
-      console.time(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.update`);
-      await prisma.user.update({
+
+      if (updated.count === 0) {
+        // Record was either already REJECTED or does not exist yet
+        const existing = await tx.driverProfile.findUnique({ where: { driverId } });
+        if (!existing) {
+          await tx.user.upsert({
+            where: { id: driverId },
+            update: { status: 'BLOCKED' },
+            create: { id: driverId, phone: '+919999999999', role: 'DRIVER', status: 'BLOCKED' },
+          });
+          // Use upsert to guarantee atomic ON CONFLICT handling if concurrent inserts occur
+          await tx.driverProfile.upsert({
+            where: { driverId },
+            update: {
+              kycStatus: 'REJECTED',
+              approvalNote: reason || 'Rejected by admin',
+              approvedBy: adminId,
+              updatedAt: new Date(),
+            },
+            create: {
+              driverId,
+              kycStatus: 'REJECTED',
+              approvalNote: reason || 'Rejected by admin',
+              approvedBy: adminId,
+              vehicleType: 'cab',
+              licencePlate: 'REJECTED',
+            },
+          });
+          return { alreadyProcessed: false };
+        }
+        return { alreadyProcessed: true };
+      }
+
+      await tx.user.upsert({
         where: { id: driverId },
-        data: {
-          status: 'BLOCKED',
-        },
+        update: { status: 'BLOCKED' },
+        create: { id: driverId, phone: '+919999999999', role: 'DRIVER', status: 'BLOCKED' },
       });
-      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.update`);
-    }
 
-    console.log(`[TRACE-REJECT-SRV-${traceId}-6] Upserting driverProfile with REJECTED status...`);
-    console.time(`[TRACE-REJECT-SRV-${traceId}-DB4] prisma.driverProfile.upsert`);
-    await prisma.driverProfile.upsert({
-      where: { driverId },
-      update: {
-        kycStatus: 'REJECTED',
-        approvalNote: reason || 'Rejected by admin',
-        approvedBy: adminId,
-        updatedAt: new Date(),
-      },
-      create: {
-        driverId,
-        kycStatus: 'REJECTED',
-        approvalNote: reason || 'Rejected by admin',
-        approvedBy: adminId,
-        vehicleType: 'cab',
-        licencePlate: 'REJECTED',
-      },
+      return { alreadyProcessed: false };
     });
-    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB4] prisma.driverProfile.upsert`);
 
     driverKycStore.set(driverId, { status: 'rejected' });
-    console.log(`[TRACE-REJECT-SRV-${traceId}-7] In-memory store updated. Emitting event bus signal...`);
-    logger.info({ driverId, reason, approvedBy: adminId }, 'Driver KYC rejected');
-
-    eventBus.emit('kyc.rejected', { driverId, reason, approvedBy: adminId });
-    console.log(`[TRACE-REJECT-SRV-${traceId}-8] KycService.rejectDriver complete!`);
-    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
+    if (!result.alreadyProcessed) {
+      logger.info({ driverId, reason, approvedBy: adminId }, 'Driver KYC rejected');
+      eventBus.emit('kyc.rejected', { driverId, reason, approvedBy: adminId });
+    } else {
+      logger.info({ driverId }, 'Driver KYC is already rejected');
+    }
   }
 
   public static async requestResubmission(driverId: string, reason: string): Promise<void> {

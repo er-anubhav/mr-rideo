@@ -80,24 +80,15 @@ class AuthService {
             user = await prisma_1.prisma.user.create({
                 data: {
                     phone,
-                    name: role === 'DRIVER' ? 'Test Driver' : 'Test Rider',
+                    name: role === 'DRIVER' ? 'Driver User' : 'Rider User',
                     role: role,
                 },
             });
         }
-        // Auto-approve DriverProfile for DRIVER role so driver can instantly go online
-        if (role === 'DRIVER') {
-            await prisma_1.prisma.driverProfile.upsert({
-                where: { driverId: user.id },
-                update: { kycStatus: 'APPROVED' },
-                create: {
-                    driverId: user.id,
-                    vehicleType: 'Sedan',
-                    vehicleMake: 'Tata',
-                    vehicleModel: 'Tigor EV',
-                    licencePlate: 'DL01TEST99',
-                    kycStatus: 'APPROVED',
-                },
+        else if (role && (role === 'RIDER' || role === 'DRIVER')) {
+            user = await prisma_1.prisma.user.update({
+                where: { id: user.id },
+                data: { role },
             });
         }
         const payload = {

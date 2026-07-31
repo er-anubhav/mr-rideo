@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const API_BASE = '/api';
+import { getApiBaseUrl } from '../utils/apiBase';
 
 interface User {
   id: string;
@@ -30,7 +30,8 @@ export function useAuth(): AuthState {
 
   const login = async (credentials: { username: string; password: string }): Promise<boolean> => {
     try {
-      const response = await axios.post(`${API_BASE}/auth/login`, credentials);
+      const apiBase = getApiBaseUrl();
+      const response = await axios.post(`${apiBase}/auth/login`, credentials);
       const { token, user } = response.data;
       localStorage.setItem('adminToken', token);
       setUser(user);

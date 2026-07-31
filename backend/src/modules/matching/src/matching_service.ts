@@ -1,9 +1,19 @@
 import { spawn } from 'child_process';
 import path from 'path';
 import { logger } from '../../../shared/logger';
-import { DriverState } from '../../../state/memory_store';
+import { DriverState, memoryStore } from '../../../state/memory_store';
 import { getDistanceKm } from '../../pricing';
 import { redisClient } from '../../../shared/redis';
+import { prisma } from '../../../shared/prisma';
+
+export function normalizeVehicleType(rawType?: string): 'bike' | 'auto' | 'cab' | 'cab_xl' {
+  if (!rawType) return 'cab';
+  const str = rawType.toLowerCase();
+  if (str.includes('bike') || str.includes('motorcycle') || str.includes('scooter') || str.includes('two')) return 'bike';
+  if (str.includes('auto') || str.includes('rickshaw') || str.includes('3-wheel')) return 'auto';
+  if (str.includes('xl') || str.includes('7-seater') || str.includes('suv') || str.includes('large')) return 'cab_xl';
+  return 'cab';
+}
 
 export interface ScoredDriver {
   id: string;
@@ -25,6 +35,7 @@ export class MatchingService {
   ): Promise<ScoredDriver[]> {
     // 1. Gather all online/idle drivers of the matching vehicle type from Redis within 5km
     const radiusKm = 5;
+    const targetNormalized = normalizeVehicleType(vehicleType);
     
     // Format: georadius drivers:geo <lng> <lat> 5 km
     const nearbyDriverIds = await redisClient.georadius(
@@ -56,7 +67,7 @@ export class MatchingService {
           // Reconstruct types from Redis string representations
           if (
             (driver.status === 'ONLINE' || driver.status === 'IDLE') &&
-            driver.vehicleType.toLowerCase() === vehicleType.toLowerCase()
+            normalizeVehicleType(driver.vehicleType) === targetNormalized
           ) {
             availableDrivers.push({
               driverId: driver.driverId,
@@ -219,5 +230,65 @@ export class MatchingService {
       lastSeen: Date.now().toString(),
     });
     logger.info({ driverId, status }, 'Driver availability status updated in Redis');
+  }
+
+  public static async dispatchPendingTrips(): Promise<void> {
+    try {
+      const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+      const pendingTrips = await prisma.trip.findMany({
+        where: {
+          status: 'REQUESTED',
+          createdAt: { gte: fiveMinsAgo },
+        },
+        include: { rider: true },
+      });
+
+      for (const trip of pendingTrips) {
+        const pickupLat = Number(trip.pickupLat);
+        const pickupLng = Number(trip.pickupLng);
+        const matchedDrivers = await this.findDrivers(pickupLat, pickupLng, trip.vehicleType);
+        if (matchedDrivers.length > 0) {
+          const bestDriver = matchedDrivers[0];
+
+          const { PubSubService } = await import('../../notification/src/pubsub_service');
+          await PubSubService.publishToUser(bestDriver.id, {
+            type: 'incoming_dispatch',
+            tripId: trip.id,
+            riderName: trip.rider?.name || 'Rider',
+            riderPhone: trip.rider?.phone || '',
+            pickupAddress: trip.pickupAddress || '',
+            dropoffAddress: trip.dropoffAddress || '',
+            pickupLat: Number(trip.pickupLat),
+            pickupLng: Number(trip.pickupLng),
+            dropoffLat: Number(trip.dropoffLat),
+            dropoffLng: Number(trip.dropoffLng),
+            price: Number(trip.estimatedFare || 150),
+            otp: trip.riderOtp || '1234',
+          });
+
+          // FCM Push
+          const { FcmService } = await import('../../notification/src/fcm_service');
+          FcmService.sendPushNotification(
+            bestDriver.id,
+            'New Ride Request',
+            `Pickup at ${trip.pickupAddress} for ₹${trip.estimatedFare}`,
+            { tripId: trip.id }
+          ).catch((e: any) => logger.error(e));
+
+          // Also notify rider if rider socket is connected
+          const riderSocket = memoryStore.getSocket(trip.riderId);
+          if (riderSocket && riderSocket.readyState === 1) {
+            riderSocket.send(JSON.stringify({
+              type: 'drivers_notified',
+              count: matchedDrivers.length,
+            }));
+          }
+
+          logger.info({ driverId: bestDriver.id, tripId: trip.id }, 'Dispatched pending trip to online driver');
+        }
+      }
+    } catch (err) {
+      logger.error({ err }, 'Error in dispatchPendingTrips');
+    }
   }
 }

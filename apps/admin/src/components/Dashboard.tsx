@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
   CreditCard, Car, CheckCircle, AlertTriangle,
@@ -340,60 +340,111 @@ export default function Dashboard() {
   const [rejectTarget, setRejectTarget] = useState<Driver | null>(null);
   const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
 
+  const processingRef = useRef<Set<string>>(new Set());
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   const section = getSectionFromPath();
   const token = localStorage.getItem('adminToken') || '';
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
 
   const fetchKycData = useCallback(async (tabStatus = kycTab) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
       const res = await axios.get<{ status: string; data: KycResponse }>(`${getBase()}/kyc/pending`, {
         ...authHeader,
         params: { status: tabStatus, page: 1, limit: 20 },
+        signal: controller.signal,
       });
       setKycData(res.data.data);
     } catch (err: any) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.name === 'AbortError') return;
       setError(err.response?.data?.message || err.message);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, kycTab]);
+  }, [token]);
 
   const fetchPayments = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<{ payments: PaymentRecord[] }>(`${getBase()}/payments/search`, authHeader);
+      const res = await axios.get<{ payments: PaymentRecord[] }>(`${getBase()}/payments/search`, {
+        ...authHeader,
+        signal: controller.signal,
+      });
       setPayments(res.data.payments || []);
     } catch (err: any) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.name === 'AbortError') return;
       setError(err.response?.data?.message || err.message);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const fetchTrips = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get<{ trips: TripReport[] }>(`${getBase()}/trips/reports`, authHeader);
+      const res = await axios.get<{ trips: TripReport[] }>(`${getBase()}/trips/reports`, {
+        ...authHeader,
+        signal: controller.signal,
+      });
       setTrips(res.data.trips || []);
     } catch (err: any) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.name === 'AbortError') return;
       setError(err.response?.data?.message || err.message);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   useEffect(() => {
-    if (section === 'kyc') fetchKycData();
+    if (section === 'kyc') fetchKycData(kycTab);
     else if (section === 'payments') fetchPayments();
     else if (section === 'trips') fetchTrips();
-  }, [section, fetchKycData, fetchPayments, fetchTrips]);
+
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [section, kycTab, fetchKycData, fetchPayments, fetchTrips]);
 
   const handleApprove = async (driverId: string) => {
-    if (processingIds.has(driverId)) return;
+    if (processingRef.current.has(driverId)) return;
+    processingRef.current.add(driverId);
+    setProcessingIds((prev) => new Set(prev).add(driverId));
+
+    // Save previous state for optimistic rollback
+    const previousKycData = kycData;
 
     // Optimistic UI Update: Instantly flip status badge in UI (0ms latency!)
     setKycData((prev) => {
@@ -406,15 +457,16 @@ export default function Dashboard() {
       };
     });
 
-    setProcessingIds((prev) => new Set(prev).add(driverId));
     try {
       await axios.post(`${getBase()}/kyc/${driverId}/approve`, {}, authHeader);
-      fetchKycData();
+      await fetchKycData(kycTab);
     } catch (err: any) {
-      fetchKycData();
+      // Rollback optimistic update on error
+      setKycData(previousKycData);
       const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Approve failed';
       alert(typeof msg === 'string' ? msg : 'Approve failed');
     } finally {
+      processingRef.current.delete(driverId);
       setProcessingIds((prev) => {
         const next = new Set(prev);
         next.delete(driverId);
@@ -424,7 +476,12 @@ export default function Dashboard() {
   };
 
   const handleReject = async (driverId: string, reason: string) => {
-    if (processingIds.has(driverId)) return;
+    if (processingRef.current.has(driverId)) return;
+    processingRef.current.add(driverId);
+    setProcessingIds((prev) => new Set(prev).add(driverId));
+
+    // Save previous state for optimistic rollback
+    const previousKycData = kycData;
 
     // Optimistic UI Update: Instantly flip status badge in UI (0ms latency!)
     setKycData((prev) => {
@@ -437,16 +494,17 @@ export default function Dashboard() {
       };
     });
 
-    setProcessingIds((prev) => new Set(prev).add(driverId));
     try {
       await axios.post(`${getBase()}/kyc/${driverId}/reject`, { reason }, authHeader);
       setRejectTarget(null);
-      fetchKycData();
+      await fetchKycData(kycTab);
     } catch (err: any) {
-      fetchKycData();
+      // Rollback optimistic update on error
+      setKycData(previousKycData);
       const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Reject failed';
       alert(typeof msg === 'string' ? msg : 'Reject failed');
     } finally {
+      processingRef.current.delete(driverId);
       setProcessingIds((prev) => {
         const next = new Set(prev);
         next.delete(driverId);
@@ -613,7 +671,6 @@ export default function Dashboard() {
                     key={tab}
                     onClick={() => {
                       setKycTab(tab);
-                      fetchKycData(tab);
                     }}
                     className={`px-3 py-1.5 rounded-md transition-all ${
                       kycTab === tab

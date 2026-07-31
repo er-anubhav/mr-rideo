@@ -36,5 +36,27 @@ class R2Service {
         });
         return (0, s3_request_presigner_1.getSignedUrl)(s3Client, command, { expiresIn: expiresInSeconds });
     }
+    static async getObject(objectKey) {
+        if (!s3Client || !config_1.config.CLOUDFLARE_R2_BUCKET_NAME) {
+            return null;
+        }
+        try {
+            const command = new client_s3_1.GetObjectCommand({
+                Bucket: config_1.config.CLOUDFLARE_R2_BUCKET_NAME,
+                Key: objectKey,
+            });
+            const res = await s3Client.send(command);
+            if (res.Body) {
+                return {
+                    body: res.Body,
+                    contentType: res.ContentType || 'image/jpeg',
+                };
+            }
+        }
+        catch (err) {
+            return null;
+        }
+        return null;
+    }
 }
 exports.R2Service = R2Service;

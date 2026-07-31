@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TripService = void 0;
 const client_1 = require("@prisma/client");
@@ -37,6 +70,15 @@ class TripService {
         if (!rider) {
             throw new errors_1.NotFoundError(`Rider not found: ${params.riderId}`);
         }
+        let fixedOtp = params.fixedOtp;
+        if (!fixedOtp) {
+            if (rider.phone && rider.phone.replace(/\D/g, '').length >= 4) {
+                fixedOtp = rider.phone.replace(/\D/g, '').slice(-4);
+            }
+            else {
+                fixedOtp = Math.floor(1000 + Math.random() * 9000).toString();
+            }
+        }
         const dbTrip = await prisma_1.prisma.trip.create({
             data: {
                 riderId: params.riderId,
@@ -50,10 +92,10 @@ class TripService {
                 dropoffLng: params.dropoffLng,
                 dropoffAddress: params.dropoffAddress,
                 estimatedFare: params.price,
-                riderOtp: '4820',
+                riderOtp: fixedOtp,
             },
         });
-        logger_1.logger.info({ tripId: dbTrip.id }, 'Trip successfully written to PostgreSQL');
+        logger_1.logger.info({ tripId: dbTrip.id, riderOtp: fixedOtp }, 'Trip successfully created with rider fixed OTP');
         const trip = mapTripToState(dbTrip, rider);
         event_bus_1.eventBus.emit('trip.requested', trip);
         // Background Job: Check for trip dispatch timeout after 60 seconds
@@ -178,8 +220,19 @@ class TripService {
         const paymentId = await payment_service_1.CashPaymentProvider.instance.createPayment(tripId, Number(dbTrip.estimatedFare), 'CASH', dbTrip.riderId);
         // Emit trip.completed event
         event_bus_1.eventBus.emit('trip.completed', trip);
-        // Set driver back to ONLINE
-        await redis_1.redisClient.hset(`driver:data:${driverId}`, { status: 'ONLINE' });
+        // Set driver back to ONLINE in Redis and update drivers:geo
+        const driverData = await redis_1.redisClient.hgetall(`driver:data:${driverId}`);
+        if (driverData && driverData.lat && driverData.lng) {
+            const dLat = parseFloat(driverData.lat);
+            const dLng = parseFloat(driverData.lng);
+            if (!isNaN(dLat) && !isNaN(dLng) && dLat !== 0 && dLng !== 0) {
+                await redis_1.redisClient.geoadd('drivers:geo', dLng, dLat, driverId);
+            }
+        }
+        await redis_1.redisClient.hset(`driver:data:${driverId}`, { status: 'ONLINE', lastSeen: Date.now().toString() });
+        // Trigger pending trip dispatch in case another ride is waiting!
+        const { MatchingService } = await Promise.resolve().then(() => __importStar(require('../../matching')));
+        MatchingService.dispatchPendingTrips().catch((err) => logger_1.logger.error({ err }, 'Error dispatching pending trips on trip completion'));
         // Background Job: Process receipt and notify rider
         await queues_1.receiptQueue.add('generate-receipt', { tripId, paymentId });
         notification_1.FcmService.sendPushNotification(trip.riderId, 'Trip Completed', 'Your trip has ended. Thank you for riding with Mr. Rideo!', { tripId }).catch(e => logger_1.logger.error(e));

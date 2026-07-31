@@ -1,14 +1,62 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MatchingService = void 0;
+exports.normalizeVehicleType = normalizeVehicleType;
 const child_process_1 = require("child_process");
 const path_1 = __importDefault(require("path"));
 const logger_1 = require("../../../shared/logger");
+const memory_store_1 = require("../../../state/memory_store");
 const pricing_1 = require("../../pricing");
 const redis_1 = require("../../../shared/redis");
+const prisma_1 = require("../../../shared/prisma");
+function normalizeVehicleType(rawType) {
+    if (!rawType)
+        return 'cab';
+    const str = rawType.toLowerCase();
+    if (str.includes('bike') || str.includes('motorcycle') || str.includes('scooter') || str.includes('two'))
+        return 'bike';
+    if (str.includes('auto') || str.includes('rickshaw') || str.includes('3-wheel'))
+        return 'auto';
+    if (str.includes('xl') || str.includes('7-seater') || str.includes('suv') || str.includes('large'))
+        return 'cab_xl';
+    return 'cab';
+}
 class MatchingService {
     /**
      * Spawns Go matching-engine binary or performs local TS fallback scoring
@@ -16,6 +64,7 @@ class MatchingService {
     static async findDrivers(pickupLat, pickupLng, vehicleType) {
         // 1. Gather all online/idle drivers of the matching vehicle type from Redis within 5km
         const radiusKm = 5;
+        const targetNormalized = normalizeVehicleType(vehicleType);
         // Format: georadius drivers:geo <lng> <lat> 5 km
         const nearbyDriverIds = await redis_1.redisClient.georadius('drivers:geo', pickupLng, pickupLat, radiusKm, 'km');
         if (nearbyDriverIds.length === 0) {
@@ -35,7 +84,7 @@ class MatchingService {
                     const driver = data;
                     // Reconstruct types from Redis string representations
                     if ((driver.status === 'ONLINE' || driver.status === 'IDLE') &&
-                        driver.vehicleType.toLowerCase() === vehicleType.toLowerCase()) {
+                        normalizeVehicleType(driver.vehicleType) === targetNormalized) {
                         availableDrivers.push({
                             driverId: driver.driverId,
                             name: driver.name,
@@ -166,6 +215,56 @@ class MatchingService {
             lastSeen: Date.now().toString(),
         });
         logger_1.logger.info({ driverId, status }, 'Driver availability status updated in Redis');
+    }
+    static async dispatchPendingTrips() {
+        try {
+            const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+            const pendingTrips = await prisma_1.prisma.trip.findMany({
+                where: {
+                    status: 'REQUESTED',
+                    createdAt: { gte: fiveMinsAgo },
+                },
+                include: { rider: true },
+            });
+            for (const trip of pendingTrips) {
+                const pickupLat = Number(trip.pickupLat);
+                const pickupLng = Number(trip.pickupLng);
+                const matchedDrivers = await this.findDrivers(pickupLat, pickupLng, trip.vehicleType);
+                if (matchedDrivers.length > 0) {
+                    const bestDriver = matchedDrivers[0];
+                    const { PubSubService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/pubsub_service')));
+                    await PubSubService.publishToUser(bestDriver.id, {
+                        type: 'incoming_dispatch',
+                        tripId: trip.id,
+                        riderName: trip.rider?.name || 'Rider',
+                        riderPhone: trip.rider?.phone || '',
+                        pickupAddress: trip.pickupAddress || '',
+                        dropoffAddress: trip.dropoffAddress || '',
+                        pickupLat: Number(trip.pickupLat),
+                        pickupLng: Number(trip.pickupLng),
+                        dropoffLat: Number(trip.dropoffLat),
+                        dropoffLng: Number(trip.dropoffLng),
+                        price: Number(trip.estimatedFare || 150),
+                        otp: trip.riderOtp || '1234',
+                    });
+                    // FCM Push
+                    const { FcmService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/fcm_service')));
+                    FcmService.sendPushNotification(bestDriver.id, 'New Ride Request', `Pickup at ${trip.pickupAddress} for ₹${trip.estimatedFare}`, { tripId: trip.id }).catch((e) => logger_1.logger.error(e));
+                    // Also notify rider if rider socket is connected
+                    const riderSocket = memory_store_1.memoryStore.getSocket(trip.riderId);
+                    if (riderSocket && riderSocket.readyState === 1) {
+                        riderSocket.send(JSON.stringify({
+                            type: 'drivers_notified',
+                            count: matchedDrivers.length,
+                        }));
+                    }
+                    logger_1.logger.info({ driverId: bestDriver.id, tripId: trip.id }, 'Dispatched pending trip to online driver');
+                }
+            }
+        }
+        catch (err) {
+            logger_1.logger.error({ err }, 'Error in dispatchPendingTrips');
+        }
     }
 }
 exports.MatchingService = MatchingService;

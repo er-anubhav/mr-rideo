@@ -44,14 +44,37 @@ const logger_1 = require("./shared/logger");
 const auth_1 = require("./modules/auth");
 const trip_1 = require("./modules/trip");
 const notification_1 = require("./modules/notification");
+const matching_1 = require("./modules/matching");
 const errors_1 = require("./shared/errors");
 const config_1 = require("./shared/config");
 const redis_1 = require("./shared/redis");
 const auth_2 = require("./modules/auth");
 async function createServer() {
     notification_1.PubSubService.initialize();
+    // Start background matching worker (every 3 seconds)
+    setInterval(() => {
+        matching_1.MatchingService.dispatchPendingTrips().catch((err) => {
+            logger_1.logger.error({ err }, 'Error in background dispatchPendingTrips');
+        });
+    }, 3000);
+    // On startup, clear any stale driver Redis data from before this process started.
+    // This prevents ghost drivers (in Redis but no socket in memoryStore) from receiving dispatches.
+    try {
+        const staleKeys = await redis_1.redisClient.keys('driver:data:*');
+        if (staleKeys.length > 0) {
+            await redis_1.redisClient.del(...staleKeys);
+        }
+        await redis_1.redisClient.del('drivers:geo');
+        logger_1.logger.info({ cleared: staleKeys.length }, 'Cleared stale driver Redis data on startup');
+    }
+    catch (e) {
+        logger_1.logger.warn({ e }, 'Could not clear stale driver data on startup');
+    }
     const server = (0, fastify_1.default)({
         logger: false, // Use our custom Pino logger
+        bodyLimit: 25 * 1024 * 1024, // 25MB body limit for image uploads
+        keepAliveTimeout: 65000, // 65s keep-alive to outlast proxy timeouts
+        connectionTimeout: 60000,
     });
     // Enable CORS
     await server.register(cors_1.default, {

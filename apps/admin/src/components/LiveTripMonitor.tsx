@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import axios from 'axios';
 import {
   Car, MapPin, RefreshCw, Clock, AlertCircle, CheckCircle2,
@@ -21,6 +22,87 @@ function MapResizer({ center }: { center?: [number, number] }) {
     return () => clearTimeout(timer);
   }, [map, center]);
   return null;
+}
+
+// Portal-rendered driver detail drawer — escapes any Leaflet stacking context
+function DriverDrawer({ driver, onClose }: { driver: FleetDriver; onClose: () => void }) {
+  return ReactDOM.createPortal(
+    <div
+      className="flex justify-end"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        backgroundColor: 'rgba(0,0,0,0.45)',
+        backdropFilter: 'blur(4px)',
+        zIndex: 99999,
+      }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          height: '100%',
+          backgroundColor: 'var(--surface-raised, #ffffff)',
+          boxShadow: '-4px 0 24px rgba(0,0,0,0.2)',
+          overflowY: 'auto',
+          padding: '24px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 24,
+          borderLeft: '1px solid var(--border)',
+          position: 'relative',
+          zIndex: 100000,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border)', paddingBottom: 16 }}>
+          <div>
+            <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{driver.name}</h3>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace', margin: '4px 0 0' }}>ID: {driver.driverId}</p>
+          </div>
+          <button
+            onClick={onClose}
+            style={{ padding: 4, borderRadius: 8, border: 'none', background: 'transparent', cursor: 'pointer', color: '#6b7280' }}
+            title="Close"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, fontSize: 13 }}>
+          <div style={{ padding: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Row label="Duty Status" value={<span style={{ color: '#059669', fontWeight: 700, textTransform: 'uppercase' }}>{driver.status}</span>} />
+            <Row label="Vehicle Category" value={<span style={{ fontWeight: 700, textTransform: 'uppercase' }}>{driver.vehicleType}</span>} />
+            <Row label="License Plate" value={<span style={{ fontFamily: 'monospace' }}>{driver.vehicleNumber}</span>} />
+            <Row label="WebSocket" value={<span style={{ color: driver.hasActiveSocket ? '#059669' : '#dc2626', fontWeight: 600 }}>{driver.hasActiveSocket ? 'CONNECTED' : 'DISCONNECTED'}</span>} />
+          </div>
+
+          <div style={{ padding: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <p style={{ fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Performance &amp; Ratings</p>
+            <Row label="Rating" value={`★ ${driver.rating.toFixed(1)} / 5.0`} />
+            <Row label="Acceptance Rate" value={`${Math.round(driver.acceptanceRate * 100)}%`} />
+            <Row label="Cancellation Rate" value={`${Math.round(driver.cancellationRate * 100)}%`} />
+          </div>
+
+          <div style={{ padding: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, fontFamily: 'monospace', fontSize: 11, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontFamily: 'sans-serif', color: 'var(--text-muted)', fontSize: 12 }}>Current Coordinates</span>
+            <span>Lat: {driver.lat.toFixed(4)}, Lng: {driver.lng.toFixed(4)}</span>
+            <span style={{ color: '#9ca3af' }}>Last Seen: {new Date(driver.lastSeen).toLocaleTimeString()}</span>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
 }
 
 interface FleetDriver {
@@ -128,11 +210,22 @@ export function LiveTripMonitor() {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [driverSearchQuery, setDriverSearchQuery] = useState<string>('');
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   const fetchData = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setError(null);
     try {
       const token = localStorage.getItem('adminToken') || '';
-      const authHeader = { headers: { Authorization: `Bearer ${token}` } };
+      const authHeader = {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      };
       const [fleetRes, tripsRes, queueRes, healthRes] = await Promise.allSettled([
         axios.get('/api/admin/fleet/live', authHeader),
         axios.get('/api/admin/trips/active', authHeader),
@@ -140,17 +233,31 @@ export function LiveTripMonitor() {
         axios.get('/api/admin/system/health', authHeader),
       ]);
 
+      if (controller.signal.aborted) return;
+
       if (fleetRes.status === 'fulfilled') setDrivers(fleetRes.value.data.drivers || []);
       if (tripsRes.status === 'fulfilled') setActiveTrips(tripsRes.value.data.trips || []);
       if (queueRes.status === 'fulfilled') setMatchingQueue(queueRes.value.data.queue || []);
       if (healthRes.status === 'fulfilled') setSystemHealth(healthRes.value.data.system || null);
 
+      if (selectedTrip) {
+        const selectedId = 'id' in selectedTrip ? selectedTrip.id : selectedTrip.tripId;
+        if (selectedId) {
+          const res = await axios.get(`/api/admin/trips/${selectedId}/timeline`, authHeader);
+          if (!controller.signal.aborted) {
+            setTimeline(res.data.timeline || []);
+          }
+        }
+      }
     } catch (err: any) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.name === 'AbortError') return;
       setError(err.response?.data?.error || 'Failed to sync live operations data');
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [selectedTrip]);
 
   const fetchTimeline = async (tripId: string) => {
     try {
@@ -162,9 +269,25 @@ export function LiveTripMonitor() {
   };
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 5000);
-    return () => clearInterval(interval);
+    let timerId: NodeJS.Timeout;
+    let isMounted = true;
+
+    const poll = async () => {
+      await fetchData();
+      if (isMounted) {
+        timerId = setTimeout(poll, 5000);
+      }
+    };
+
+    poll();
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timerId);
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
   }, [fetchData]);
 
   // Create custom Leaflet icons for driver markers
@@ -353,8 +476,8 @@ export function LiveTripMonitor() {
             </div>
           </div>
 
-          {/* Real Leaflet Map - Delhi NCR */}
-          <div className="w-full h-[580px] rounded-xl overflow-hidden border border-[var(--border)] shadow-lg">
+          {/* Real Leaflet Map - Delhi NCR — isolated stacking context so overlay panels sit above it */}
+          <div className="w-full h-[580px] rounded-xl overflow-hidden border border-[var(--border)] shadow-lg relative" style={{ zIndex: 0, isolation: 'isolate' }}>
             <MapContainer
               center={activeMapCenter}
               zoom={MAP_ZOOM}
@@ -814,75 +937,7 @@ export function LiveTripMonitor() {
               </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* DRIVER DETAIL DRAWER MODAL */}
-      {selectedDriver && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex justify-end z-50">
-          <div className="w-full max-w-md bg-[var(--surface-raised)] h-full shadow-2xl p-6 space-y-6 overflow-y-auto border-l border-[var(--border)]">
-            <div className="flex justify-between items-center border-b border-[var(--border)] pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-[var(--text-primary)]">{selectedDriver.name}</h3>
-                <p className="text-xs text-[var(--text-muted)] font-mono">ID: {selectedDriver.driverId}</p>
-              </div>
-              <button
-                onClick={() => setSelectedDriver(null)}
-                className="p-1 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
-                title="Close Drawer"
-              >
-                <XCircle size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-lg space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Duty Status</span>
-                  <span className="font-semibold text-emerald-700 uppercase">{selectedDriver.status}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Vehicle Category</span>
-                  <span className="font-semibold uppercase">{selectedDriver.vehicleType}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Vehicle License Plate</span>
-                  <span className="font-mono font-medium">{selectedDriver.vehicleNumber}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">WebSocket Socket State</span>
-                  <span className="font-semibold text-emerald-600">
-                    {selectedDriver.hasActiveSocket ? 'CONNECTED' : 'DISCONNECTED'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-lg space-y-2">
-                <h4 className="font-semibold text-[var(--text-primary)]">Performance & Ratings</h4>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Driver Rating</span>
-                  <span className="font-medium flex items-center gap-1">
-                    <Star size={12} className="text-amber-500 fill-amber-500" />
-                    {selectedDriver.rating.toFixed(1)} / 5.0
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Acceptance Rate</span>
-                  <span className="font-medium">{Math.round(selectedDriver.acceptanceRate * 100)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Cancellation Rate</span>
-                  <span className="font-medium">{Math.round(selectedDriver.cancellationRate * 100)}%</span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-[var(--bg)] border border-[var(--border)] rounded-lg space-y-1 font-mono text-[11px]">
-                <div className="text-[var(--text-muted)] font-sans">Current Coordinates</div>
-                <div>Lat: {selectedDriver.lat.toFixed(4)}, Lng: {selectedDriver.lng.toFixed(4)}</div>
-                <div className="text-gray-400">Last Seen: {new Date(selectedDriver.lastSeen).toLocaleTimeString()}</div>
-              </div>
-            </div>
-          </div>
+          {selectedDriver && <DriverDrawer driver={selectedDriver} onClose={() => setSelectedDriver(null)} />}
         </div>
       )}
     </div>

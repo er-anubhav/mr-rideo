@@ -1,7 +1,8 @@
 import axios from 'axios';
 
-// API base URL - proxy configured in package.json
-const API_BASE = '/api';
+import { getApiBaseUrl } from './apiBase';
+
+const getBase = () => getApiBaseUrl();
 
 // Types
 export interface Driver {
@@ -46,7 +47,7 @@ export const api = {
   // KYC
   getPendingKyc: async (page = 1, limit = 10): Promise<KycPendingResponse> => {
     const token = getAuthToken();
-    const response = await axios.get(`${API_BASE}/admin/kyc/pending`, {
+    const response = await axios.get(`${getBase()}/admin/kyc/pending`, {
       headers: { Authorization: `Bearer ${token}` },
       params: { page, limit },
     });
@@ -56,7 +57,7 @@ export const api = {
   approveDriver: async (driverId: string): Promise<void> => {
     const token = getAuthToken();
     await axios.post(
-      `${API_BASE}/admin/kyc/${driverId}/approve`,
+      `${getBase()}/admin/kyc/${driverId}/approve`,
       {},
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -65,7 +66,7 @@ export const api = {
   rejectDriver: async (driverId: string, reason: string): Promise<void> => {
     const token = getAuthToken();
     await axios.post(
-      `${API_BASE}/admin/kyc/${driverId}/reject`,
+      `${getBase()}/admin/kyc/${driverId}/reject`,
       { reason },
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -74,7 +75,7 @@ export const api = {
   requestResubmission: async (driverId: string, reason: string): Promise<void> => {
     const token = getAuthToken();
     await axios.post(
-      `${API_BASE}/admin/kyc/${driverId}/resubmit`,
+      `${getBase()}/admin/kyc/${driverId}/resubmit`,
       { reason },
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -83,7 +84,7 @@ export const api = {
   // Payments
   searchPayments: async (riderId = '', status = ''): Promise<Payment[]> => {
     const token = getAuthToken();
-    const response = await axios.get(`${API_BASE}/admin/payments/search`, {
+    const response = await axios.get(`${getBase()}/admin/payments/search`, {
       headers: { Authorization: `Bearer ${token}` },
       params: { riderId, status },
     });
@@ -93,7 +94,7 @@ export const api = {
   // Trips
   getTripReports: async (cityId = '', dateRange = ''): Promise<Trip[]> => {
     const token = getAuthToken();
-    const response = await axios.get(`${API_BASE}/admin/trips/reports`, {
+    const response = await axios.get(`${getBase()}/admin/trips/reports`, {
       headers: { Authorization: `Bearer ${token}` },
       params: { cityId, dateRange },
     });

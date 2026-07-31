@@ -10,6 +10,7 @@ export declare class TripService {
         dropoffAddress: string;
         price: number;
         vehicleType: string;
+        fixedOtp?: string;
     }): Promise<TripState>;
     static acceptTrip(tripId: string, driverId: string): Promise<TripState>;
     static rejectTrip(tripId: string, driverId: string): Promise<void>;

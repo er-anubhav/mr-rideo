@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Users, CreditCard, Car, LogOut, Activity, DollarSign, UserCheck, HelpCircle } from 'lucide-react';
+import { Home, Users, CreditCard, Car, LogOut, Activity, DollarSign, UserCheck, HelpCircle, Terminal } from 'lucide-react';
 
 interface User {
   id: string;
@@ -22,6 +22,7 @@ const navItems = [
   { icon: UserCheck, label: 'User Accounts', section: 'users' },
   { icon: CreditCard, label: 'Payments', section: 'payments' },
   { icon: Car, label: 'Trip Reports', section: 'trips' },
+  { icon: Terminal, label: 'Server Terminal', section: 'terminal' },
 ];
 
 
