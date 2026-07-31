@@ -5,6 +5,7 @@ import { logger } from './shared/logger';
 import { authRoutes } from './modules/auth';
 import { tripRoutes } from './modules/trip';
 import { handleWebSocketConnection, activeRiderSubscriptions, PubSubService } from './modules/notification';
+import { MatchingService } from './modules/matching';
 import { AppError } from './shared/errors';
 import { config } from './shared/config';
 import { redisClient } from './shared/redis';
@@ -13,8 +14,31 @@ import { verifyJwtMiddleware } from './modules/auth';
 export async function createServer() {
   PubSubService.initialize();
 
+  // Start background matching worker (every 3 seconds)
+  setInterval(() => {
+    MatchingService.dispatchPendingTrips().catch((err) => {
+      logger.error({ err }, 'Error in background dispatchPendingTrips');
+    });
+  }, 3000);
+
+  // On startup, clear any stale driver Redis data from before this process started.
+  // This prevents ghost drivers (in Redis but no socket in memoryStore) from receiving dispatches.
+  try {
+    const staleKeys = await redisClient.keys('driver:data:*');
+    if (staleKeys.length > 0) {
+      await redisClient.del(...staleKeys);
+    }
+    await redisClient.del('drivers:geo');
+    logger.info({ cleared: staleKeys.length }, 'Cleared stale driver Redis data on startup');
+  } catch (e) {
+    logger.warn({ e }, 'Could not clear stale driver data on startup');
+  }
+
   const server = Fastify({
     logger: false, // Use our custom Pino logger
+    bodyLimit: 25 * 1024 * 1024, // 25MB body limit for image uploads
+    keepAliveTimeout: 65000, // 65s keep-alive to outlast proxy timeouts
+    connectionTimeout: 60000,
   });
 
   // Enable CORS
