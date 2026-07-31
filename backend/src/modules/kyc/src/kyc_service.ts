@@ -126,17 +126,33 @@ export class KycService {
   }
 
   public static async rejectDriver(driverId: string, reason: string, approvedBy: string): Promise<void> {
+    const traceId = Math.random().toString(36).substring(7);
+    console.log(`[TRACE-REJECT-SRV-${traceId}-1] KycService.rejectDriver start - driverId: ${driverId}, approvedBy: ${approvedBy}`);
+    console.time(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
+
     const adminId = (approvedBy && approvedBy.length === 36) ? approvedBy : null;
 
+    console.log(`[TRACE-REJECT-SRV-${traceId}-2] Checking existing driverProfile status...`);
+    console.time(`[TRACE-REJECT-SRV-${traceId}-DB1] prisma.driverProfile.findUnique`);
     const existingProfile = await prisma.driverProfile.findUnique({ where: { driverId } });
+    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB1] prisma.driverProfile.findUnique`);
+
     if (existingProfile && existingProfile.kycStatus === 'REJECTED') {
+      console.log(`[TRACE-REJECT-SRV-${traceId}-3] Driver is already REJECTED (early exit)`);
       driverKycStore.set(driverId, { status: 'rejected' });
       logger.info({ driverId }, 'Driver KYC is already rejected');
+      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
       return;
     }
 
+    console.log(`[TRACE-REJECT-SRV-${traceId}-4] Querying prisma.user.findUnique...`);
+    console.time(`[TRACE-REJECT-SRV-${traceId}-DB2] prisma.user.findUnique`);
     let user = await prisma.user.findUnique({ where: { id: driverId } });
+    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB2] prisma.user.findUnique`);
+
     if (!user) {
+      console.log(`[TRACE-REJECT-SRV-${traceId}-5a] User not found. Creating user with BLOCKED status...`);
+      console.time(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.create`);
       await prisma.user.create({
         data: {
           id: driverId,
@@ -145,15 +161,21 @@ export class KycService {
           status: 'BLOCKED',
         },
       });
+      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.create`);
     } else {
+      console.log(`[TRACE-REJECT-SRV-${traceId}-5b] User found. Updating user status to BLOCKED...`);
+      console.time(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.update`);
       await prisma.user.update({
         where: { id: driverId },
         data: {
           status: 'BLOCKED',
         },
       });
+      console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB3] prisma.user.update`);
     }
 
+    console.log(`[TRACE-REJECT-SRV-${traceId}-6] Upserting driverProfile with REJECTED status...`);
+    console.time(`[TRACE-REJECT-SRV-${traceId}-DB4] prisma.driverProfile.upsert`);
     await prisma.driverProfile.upsert({
       where: { driverId },
       update: {
@@ -171,12 +193,15 @@ export class KycService {
         licencePlate: 'REJECTED',
       },
     });
+    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}-DB4] prisma.driverProfile.upsert`);
 
     driverKycStore.set(driverId, { status: 'rejected' });
-
+    console.log(`[TRACE-REJECT-SRV-${traceId}-7] In-memory store updated. Emitting event bus signal...`);
     logger.info({ driverId, reason, approvedBy: adminId }, 'Driver KYC rejected');
 
     eventBus.emit('kyc.rejected', { driverId, reason, approvedBy: adminId });
+    console.log(`[TRACE-REJECT-SRV-${traceId}-8] KycService.rejectDriver complete!`);
+    console.timeEnd(`[TRACE-REJECT-SRV-${traceId}] KycService.rejectDriver TOTAL`);
   }
 
   public static async requestResubmission(driverId: string, reason: string): Promise<void> {

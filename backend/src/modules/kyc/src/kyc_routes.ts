@@ -303,22 +303,37 @@ export async function kycRoutes(server: FastifyInstance) {
   });
 
   server.post('/api/admin/kyc/:driverId/reject', async (request: FastifyRequest, reply: FastifyReply) => {
+    const traceId = Math.random().toString(36).substring(7);
+    console.log(`[TRACE-REJECT-${traceId}-1] POST /api/admin/kyc/:driverId/reject received`);
+    console.time(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);
+
     try {
+      console.log(`[TRACE-REJECT-${traceId}-2] Verifying admin permissions...`);
       const admin = requireAdmin(request);
       const { driverId } = request.params as any;
+      console.log(`[TRACE-REJECT-${traceId}-3] Admin verified (${admin.userId}). Target driverId: ${driverId}`);
 
+      console.log(`[TRACE-REJECT-${traceId}-4] Parsing request body...`);
       const parsed = adminRejectSchema.safeParse(request.body);
       if (!parsed.success) {
+        console.log(`[TRACE-REJECT-${traceId}-ERR] Validation failed:`, parsed.error.issues);
+        console.timeEnd(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);
         return reply.code(400).send({ error: 'Invalid input fields', details: parsed.error.issues });
       }
 
+      console.log(`[TRACE-REJECT-${traceId}-5] Calling KycService.rejectDriver...`);
+      console.time(`[TRACE-REJECT-${traceId}-SERVICE] KycService.rejectDriver`);
       await KycService.rejectDriver(driverId, parsed.data.reason, admin.userId);
+      console.timeEnd(`[TRACE-REJECT-${traceId}-SERVICE] KycService.rejectDriver`);
 
+      console.log(`[TRACE-REJECT-${traceId}-6] KycService.rejectDriver completed. Sending response...`);
+      console.timeEnd(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);
       return reply.code(200).send({
         status: 'success',
         message: 'Driver KYC rejected successfully',
       });
     } catch (err: any) {
+      console.timeEnd(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);
       logger.error(err, 'Error rejecting driver KYC');
       if (err.message === 'Admin access required') {
         return reply.code(403).send({ error: err.message });
