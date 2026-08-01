@@ -59,7 +59,12 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
     super.dispose();
   }
 
-  void _showNewTicketModal(BuildContext context) {
+  void _showNewTicketModal(BuildContext context, bool isUnapproved) {
+    final availableCategories = isUnapproved ? ['ACCOUNT_KYC'] : _categories;
+    if (!_selectedCategory.contains('ACCOUNT_KYC') && isUnapproved) {
+      _selectedCategory = 'ACCOUNT_KYC';
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -103,10 +108,11 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                         labelText: 'Category',
                         border: OutlineInputBorder(),
                       ),
-                      items: _categories.map((c) {
+                      items: availableCategories.map((c) {
+                        final label = c == 'ACCOUNT_KYC' ? 'Verification & Document Support' : c.replaceAll('_', ' ');
                         return DropdownMenuItem(
                           value: c,
-                          child: Text(c.replaceAll('_', ' ')),
+                          child: Text(label),
                         );
                       }).toList(),
                       onChanged: (val) {
@@ -120,7 +126,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                       controller: _subjectController,
                       decoration: const InputDecoration(
                         labelText: 'Subject',
-                        hintText: 'Brief description of your issue',
+                        hintText: 'Brief description of your verification issue',
                         border: OutlineInputBorder(),
                       ),
                       validator: (val) => val == null || val.trim().isEmpty ? 'Please enter a subject' : null,
@@ -143,32 +149,41 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: _isSubmitting
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
                                   setModalState(() => _isSubmitting = true);
-                                  final success = await ref.read(driverTicketsProvider.notifier).createTicket(
+                                  final success = await ref
+                                      .read(driverTicketsProvider.notifier)
+                                      .createTicket(
                                         category: _selectedCategory,
                                         subject: _subjectController.text.trim(),
                                         message: _messageController.text.trim(),
                                       );
                                   setModalState(() => _isSubmitting = false);
-                                  if (mounted && success) {
+                                  if (success && modalCtx.mounted) {
+                                    Navigator.pop(modalCtx);
                                     _subjectController.clear();
                                     _messageController.clear();
-                                    Navigator.pop(modalCtx);
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Support ticket created successfully!')),
+                                      const SnackBar(content: Text('Support ticket created successfully')),
                                     );
                                   }
                                 }
                               },
                         child: _isSubmitting
                             ? const CircularProgressIndicator(color: Colors.white)
-                            : const Text('Submit Ticket', style: TextStyle(fontSize: 16, color: Colors.white)),
+                            : Text(
+                                'Submit Ticket',
+                                style: GoogleFonts.plusJakartaSans(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                       ),
                     ),
                   ],
@@ -226,12 +241,14 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
 
   @override
   Widget build(BuildContext context) {
+    final driverState = ref.watch(driverStateProvider);
+    final isUnapproved = driverState.kycStatus != KycStatus.approved;
     final faqsAsync = ref.watch(driverFaqsProvider);
     final ticketsState = ref.watch(driverTicketsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Captain Help & Support'),
+        title: Text(isUnapproved ? 'KYC & Verification Support' : 'Captain Help & Support'),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
         elevation: 1,
@@ -252,7 +269,10 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
           // ── Tab 1: FAQs ──
           faqsAsync.when(
             data: (faqsList) {
-              final faqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
+              final rawFaqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
+              final faqs = isUnapproved
+                  ? rawFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
+                  : rawFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: faqs.length,
@@ -283,64 +303,74 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                 },
               );
             },
-            loading: () => ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: defaultDriverFaqs.length,
-              itemBuilder: (context, index) {
-                final faq = defaultDriverFaqs[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: ExpansionTile(
-                    initiallyExpanded: true,
-                    leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
-                    title: Text(
-                      faq['question'] ?? '',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
-                        child: Text(
-                          faq['answer'] ?? '',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
-                        ),
+            loading: () {
+              final faqs = isUnapproved
+                  ? defaultDriverFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
+                  : defaultDriverFaqs;
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: faqs.length,
+                itemBuilder: (context, index) {
+                  final faq = faqs[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    child: ExpansionTile(
+                      initiallyExpanded: true,
+                      leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
+                      title: Text(
+                        faq['question'] ?? '',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            error: (_, __) => ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: defaultDriverFaqs.length,
-              itemBuilder: (context, index) {
-                final faq = defaultDriverFaqs[index];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: ExpansionTile(
-                    initiallyExpanded: true,
-                    leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
-                    title: Text(
-                      faq['question'] ?? '',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
-                        child: Text(
-                          faq['answer'] ?? '',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                          child: Text(
+                            faq['answer'] ?? '',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                          ),
                         ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+            error: (_, __) {
+              final faqs = isUnapproved
+                  ? defaultDriverFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
+                  : defaultDriverFaqs;
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: faqs.length,
+                itemBuilder: (context, index) {
+                  final faq = faqs[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    child: ExpansionTile(
+                      initiallyExpanded: true,
+                      leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
+                      title: Text(
+                        faq['question'] ?? '',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                          child: Text(
+                            faq['answer'] ?? '',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
           ),
 
           // ── Tab 2: My Tickets ──
@@ -363,7 +393,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                             ),
-                            onPressed: () => _showNewTicketModal(context),
+                            onPressed: () => _showNewTicketModal(context, isUnapproved),
                             icon: const Icon(LucideIcons.plus, color: Colors.white, size: 14),
                             label: Text('Create Ticket', style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w400)),
                           ),
@@ -426,7 +456,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
         ],
       ),
       floatingActionButton: FloatingActionButton.small(
-        onPressed: () => _showNewTicketModal(context),
+        onPressed: () => _showNewTicketModal(context, isUnapproved),
         backgroundColor: AppColors.primary,
         tooltip: "Create Ticket",
         child: const Icon(LucideIcons.plus, color: Colors.white, size: 18),
