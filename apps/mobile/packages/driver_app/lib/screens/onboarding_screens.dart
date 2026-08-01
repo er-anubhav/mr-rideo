@@ -1863,6 +1863,9 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 16),
+
               // Verification Screen FAQs Card
               GlassCard(
                 borderRadius: 16,
