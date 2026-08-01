@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,7 +73,12 @@ class ApiClient {
       }
 
       final devId = deviceId ?? storedDeviceId;
-      final tokenVal = fcmToken ?? 'fcm_$devId';
+      String? fetchedFcmToken;
+      try {
+        fetchedFcmToken = await FirebaseMessaging.instance.getToken();
+      } catch (_) {}
+
+      final tokenVal = fcmToken ?? fetchedFcmToken ?? 'fcm_$devId';
 
       await post('/auth/fcm-token', {
         'fcmToken': tokenVal,
