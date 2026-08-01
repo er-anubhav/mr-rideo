@@ -133,10 +133,10 @@ async function kycRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.get('/api/kyc/status', async (request, reply) => {
+    server.get('/api/kyc/status', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const user = request.user;
-            if (user.role !== 'DRIVER') {
+            if (!user || user.role !== 'DRIVER') {
                 return reply.code(403).send({ error: 'Only drivers can check KYC status.' });
             }
             const status = await kyc_service_1.KycService.getKycStatus(user.userId);
@@ -150,12 +150,12 @@ async function kycRoutes(server) {
     // Admin endpoints
     const requireAdmin = (request) => {
         const user = request.user;
-        if (user.role !== 'ADMIN') {
+        if (!user || user.role !== 'ADMIN') {
             throw new Error('Admin access required');
         }
         return user;
     };
-    server.get('/api/admin/kyc/pending', async (request, reply) => {
+    server.get('/api/admin/kyc/pending', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         console.log("ROUTE-1");
         try {
             requireAdmin(request);
@@ -249,7 +249,7 @@ async function kycRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/admin/kyc/:driverId/approve', async (request, reply) => {
+    server.post('/api/admin/kyc/:driverId/approve', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         const traceId = Math.random().toString(36).substring(7);
         console.log(`[TRACE-APPROVE-${traceId}-1] POST /api/admin/kyc/:driverId/approve received`);
         console.time(`[TRACE-APPROVE-${traceId}] TOTAL REQUEST`);
@@ -278,7 +278,7 @@ async function kycRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/admin/kyc/:driverId/reject', async (request, reply) => {
+    server.post('/api/admin/kyc/:driverId/reject', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         const traceId = Math.random().toString(36).substring(7);
         console.log(`[TRACE-REJECT-${traceId}-1] POST /api/admin/kyc/:driverId/reject received`);
         console.time(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);

@@ -416,6 +416,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
 
   Future<void> _connectWebSocket() async {
     try {
+      final token = await ApiClient().getToken();
       final baseApi = ApiClient().baseUrl;
       String wsUrl = 'wss://222.167.207.239.nip.io/ride-tracking';
       try {
@@ -426,7 +427,9 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
           wsUrl = '$scheme://${uri.host}$portStr/ride-tracking';
         }
       } catch (_) {}
-      final token = await ApiClient().getToken();
+      if (token != null && token.isNotEmpty) {
+        wsUrl = '$wsUrl?token=${Uri.encodeComponent(token)}';
+      }
       final headers = token != null ? {'Authorization': 'Bearer $token'} : null;
       debugPrint("[DriverApp] Attempting WebSocket connection to $wsUrl");
       _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));

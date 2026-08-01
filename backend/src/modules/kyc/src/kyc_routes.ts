@@ -150,10 +150,10 @@ export async function kycRoutes(server: FastifyInstance) {
     }
   });
 
-  server.get('/api/kyc/status', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.get('/api/kyc/status', { preValidation: [verifyJwtMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const user = (request as any).user;
-      if (user.role !== 'DRIVER') {
+      if (!user || user.role !== 'DRIVER') {
         return reply.code(403).send({ error: 'Only drivers can check KYC status.' });
       }
 
@@ -168,13 +168,13 @@ export async function kycRoutes(server: FastifyInstance) {
   // Admin endpoints
   const requireAdmin = (request: FastifyRequest) => {
     const user = (request as any).user;
-    if (user.role !== 'ADMIN') {
+    if (!user || user.role !== 'ADMIN') {
       throw new Error('Admin access required');
     }
     return user;
   };
 
-  server.get('/api/admin/kyc/pending', async (request, reply) => {
+  server.get('/api/admin/kyc/pending', { preValidation: [verifyJwtMiddleware] }, async (request, reply) => {
     console.log("ROUTE-1");
 
     try {
@@ -288,7 +288,7 @@ export async function kycRoutes(server: FastifyInstance) {
     }
   });
 
-  server.post('/api/admin/kyc/:driverId/approve', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.post('/api/admin/kyc/:driverId/approve', { preValidation: [verifyJwtMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const traceId = Math.random().toString(36).substring(7);
     console.log(`[TRACE-APPROVE-${traceId}-1] POST /api/admin/kyc/:driverId/approve received`);
     console.time(`[TRACE-APPROVE-${traceId}] TOTAL REQUEST`);
@@ -320,7 +320,7 @@ export async function kycRoutes(server: FastifyInstance) {
     }
   });
 
-  server.post('/api/admin/kyc/:driverId/reject', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.post('/api/admin/kyc/:driverId/reject', { preValidation: [verifyJwtMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     const traceId = Math.random().toString(36).substring(7);
     console.log(`[TRACE-REJECT-${traceId}-1] POST /api/admin/kyc/:driverId/reject received`);
     console.time(`[TRACE-REJECT-${traceId}] TOTAL REQUEST`);
