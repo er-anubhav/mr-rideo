@@ -1449,8 +1449,8 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
         actions: [
           IconButton(
             icon: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 22),
-            tooltip: "Help & Support",
-            onPressed: () => showDriverOnboardingHelpBottomSheet(context),
+            tooltip: "Captain Help & Support",
+            onPressed: () => context.push('/support'),
           ),
         ],
       ),
