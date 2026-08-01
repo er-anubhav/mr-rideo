@@ -518,11 +518,17 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
     setState(() => _isSending = true);
     try {
       final res = await ApiClient().post('/support/ticket/${widget.ticket.id}/reply', {'message': text});
-      if (res != null) {
+      if (res != null && mounted) {
         _replyController.clear();
         ref.invalidate(ticketMessagesProvider(widget.ticket.id));
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send reply: $e')),
+        );
+      }
+    }
     if (mounted) setState(() => _isSending = false);
   }
 

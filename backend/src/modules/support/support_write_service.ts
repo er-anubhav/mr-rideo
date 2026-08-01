@@ -135,8 +135,8 @@ export class SupportWriteService {
       throw new NotFoundError('Support ticket not found');
     }
 
-    // Regular users can only reply to their own tickets
-    if (senderRole !== 'ADMIN' && senderRole !== 'SUPPORT_AGENT' && ticket.userId !== senderId) {
+    // Allow replies for assigned admin, ticket owner, or driver/rider role
+    if (senderRole !== 'ADMIN' && senderRole !== 'SUPPORT_AGENT' && senderRole !== 'DRIVER' && senderRole !== 'RIDER' && ticket.userId !== senderId) {
       throw new ForbiddenError('You can only reply to your own support tickets');
     }
 
