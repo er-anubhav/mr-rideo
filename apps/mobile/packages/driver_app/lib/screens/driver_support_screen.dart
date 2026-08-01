@@ -6,6 +6,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared/shared.dart';
 import '../providers/driver_support_providers.dart';
+import '../providers/driver_state_providers.dart';
 
 class DriverSupportScreen extends ConsumerStatefulWidget {
   final String? initialCategory;
