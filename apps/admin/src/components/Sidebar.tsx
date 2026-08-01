@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Users, CreditCard, Car, LogOut, Activity, DollarSign, UserCheck, HelpCircle, MessageSquare, Bell } from 'lucide-react';
+import { Home, Users, CreditCard, Car, LogOut, Activity, DollarSign, UserCheck, HelpCircle, MessageSquare, Bell, Sliders } from 'lucide-react';
 
 interface User {
   id: string;
@@ -13,19 +13,44 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
-const navItems = [
-  { icon: Home, label: 'Dashboard', section: 'dashboard' },
-  { icon: Activity, label: 'Live Dispatch', section: 'live-dispatch' },
-  { icon: Users, label: 'KYC Management', section: 'kyc' },
-  { icon: HelpCircle, label: 'Customer Support', section: 'support' },
-  { icon: MessageSquare, label: 'WhatsApp Gateway', section: 'whatsapp' },
-  { icon: Bell, label: 'FCM Push Gateway', section: 'fcm' },
-  { icon: DollarSign, label: 'Pricing Rules', section: 'pricing' },
-  { icon: UserCheck, label: 'User Accounts', section: 'users' },
-  { icon: CreditCard, label: 'Payments', section: 'payments' },
-  { icon: Car, label: 'Trip Reports', section: 'trips' },
-];
+interface NavGroup {
+  category: string;
+  items: {
+    icon: any;
+    label: string;
+    section: string;
+    badge?: string;
+  }[];
+}
 
+const navGroups: NavGroup[] = [
+  {
+    category: 'Operations',
+    items: [
+      { icon: Home, label: 'Dashboard', section: 'dashboard' },
+      { icon: Activity, label: 'Live Dispatch', section: 'live-dispatch' },
+      { icon: Users, label: 'KYC Verification', section: 'kyc' },
+      { icon: HelpCircle, label: 'Customer Support', section: 'support' },
+    ],
+  },
+  {
+    category: 'Notifications & Gateways',
+    items: [
+      { icon: Sliders, label: 'Dispatch Controls', section: 'notification-controls', badge: 'NEW' },
+      { icon: MessageSquare, label: 'WhatsApp Gateway', section: 'whatsapp' },
+      { icon: Bell, label: 'FCM Push Gateway', section: 'fcm' },
+    ],
+  },
+  {
+    category: 'Management & Reports',
+    items: [
+      { icon: UserCheck, label: 'User Accounts', section: 'users' },
+      { icon: DollarSign, label: 'Pricing Rules', section: 'pricing' },
+      { icon: CreditCard, label: 'Payments', section: 'payments' },
+      { icon: Car, label: 'Trip Reports', section: 'trips' },
+    ],
+  },
+];
 
 const Sidebar: React.FC<SidebarProps> = ({ user, onLogout }) => {
   const currentPath = window.location.pathname;
@@ -47,47 +72,56 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout }) => {
       aria-label="Admin navigation"
     >
       {/* Header */}
-      <div className="px-4 py-5 border-b font-sans border-[var(--border)]" style={{ background: 'linear-gradient(180deg, #fff 0%, #f8f5f0 100%)' }}>
+      <div className="px-4 py-4 border-b font-sans border-[var(--border)]" style={{ background: 'linear-gradient(180deg, #fff 0%, #f8f5f0 100%)' }}>
         <div className="flex items-center gap-3">
           <div>
-            <div className="text-[1.5rem] text-[var(--text-primary)] leading-[1.2]">Mr. Rideo</div>
-            <div className="text-[0.6rem] text-[var(--text-muted)] uppercase tracking-[0.08em]">Admin Panel</div>
+            <div className="text-[1.375rem] text-[var(--text-primary)] leading-[1.2] font-bold">Mr. Rideo</div>
+            <div className="text-[0.6rem] text-[var(--text-muted)] uppercase tracking-[0.08em] font-semibold">Admin Workspace</div>
           </div>
         </div>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-2.5 py-3 flex flex-col gap-0.5">
-        <span className="text-[0.6375rem]  text-[var(--text-muted)] uppercase tracking-[0.1em] px-2 pt-2.5 pb-1 mt-1">
-          Main
-        </span>
-        {navItems.map(item => {
-          const Icon = item.icon;
-          const isActive = currentPath.includes(item.section);
-          return (
-            <button
-              key={item.section}
-              id={`nav-${item.section}`}
-              className={`flex items-center gap-2.5 px-3 py-[0.5625rem] rounded-[--r-sm] text-[0.875rem] font-medium cursor-pointer transition-all duration-[120ms] border border-transparent bg-none font-sans w-full text-left ${
-                isActive
-                  ? 'bg-[var(--surface-inset)] text-[var(--brand-dark)]  border-[var(--border-strong)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg)] hover:text-[var(--text-primary)] hover:border-[var(--border)]'
-              }`}
-              style={
-                isActive
-                  ? { boxShadow: '0 1px 3px rgba(0,0,0,0.1) inset, 0 1px 0 rgba(255,255,255,0.7)' }
-                  : { boxShadow: isActive ? undefined : undefined }
-              }
-              onClick={() => handleNavClick(item.section)}
-              aria-current={isActive ? 'page' : undefined}
-            >
-              <span className="w-[18px] text-center flex-shrink-0 flex items-center justify-center">
-                <Icon size={18} />
-              </span>
-              <span className="flex-1">{item.label}</span>
-            </button>
-          );
-        })}
+      <nav className="flex-1 px-2.5 py-2.5 flex flex-col gap-3">
+        {navGroups.map((group) => (
+          <div key={group.category} className="flex flex-col gap-0.5">
+            <span className="text-[0.6rem] text-[var(--text-muted)] font-bold uppercase tracking-[0.1em] px-2 py-1">
+              {group.category}
+            </span>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive = currentPath.includes(item.section) || (item.section === 'dashboard' && (currentPath === '/' || currentPath === ''));
+              return (
+                <button
+                  key={item.section}
+                  id={`nav-${item.section}`}
+                  className={`flex items-center gap-2.5 px-3 py-[0.45rem] rounded-[--r-sm] text-[0.8125rem] font-medium cursor-pointer transition-all duration-[120ms] border border-transparent bg-none font-sans w-full text-left ${
+                    isActive
+                      ? 'bg-[var(--surface-inset)] text-[var(--brand-dark)] font-bold border-[var(--border-strong)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg)] hover:text-[var(--text-primary)] hover:border-[var(--border)]'
+                  }`}
+                  style={
+                    isActive
+                      ? { boxShadow: '0 1px 3px rgba(0,0,0,0.1) inset, 0 1px 0 rgba(255,255,255,0.7)' }
+                      : undefined
+                  }
+                  onClick={() => handleNavClick(item.section)}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <span className="w-[18px] text-center flex-shrink-0 flex items-center justify-center">
+                    <Icon size={16} />
+                  </span>
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge && (
+                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       {/* Footer */}

@@ -12,6 +12,7 @@ import OperationsDashboard from './OperationsDashboard';
 import SupportDesk from './SupportDesk';
 import { WhatsAppGateway } from './WhatsAppGateway';
 import { FcmGateway } from './FcmGateway';
+import { NotificationControlCenter } from './NotificationControlCenter';
 import { ServerLogsTerminal } from './ServerLogsTerminal';
 
 import { getApiBaseUrl } from '../utils/apiBase';
@@ -269,12 +270,13 @@ function ViewDocsModal({
 }
 
 /* ---- Derive section from URL ---- */
-function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' | 'whatsapp' | 'fcm' | 'terminal' {
+function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' | 'whatsapp' | 'fcm' | 'notification-controls' | 'terminal' {
   const path = window.location.pathname.toLowerCase();
   if (path.includes('live-dispatch')) return 'live-dispatch';
   if (path.includes('pricing')) return 'pricing';
   if (path.includes('users')) return 'users';
   if (path.includes('support')) return 'support';
+  if (path.includes('notification-controls')) return 'notification-controls';
   if (path.includes('whatsapp')) return 'whatsapp';
   if (path.includes('fcm')) return 'fcm';
   if (path.includes('terminal')) return 'terminal';
@@ -562,6 +564,7 @@ export default function Dashboard() {
   if (section === 'support') return <SupportDesk />;
   if (section === 'whatsapp') return <WhatsAppGateway />;
   if (section === 'fcm') return <FcmGateway />;
+  if (section === 'notification-controls') return <NotificationControlCenter />;
   if (section === 'terminal') return <ServerLogsTerminal />;
 
   return (
