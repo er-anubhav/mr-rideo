@@ -1262,13 +1262,13 @@ async function safeDeleteUsers(userIds: string[]) {
       }
 
       for (const [key, enabled] of Object.entries(flags)) {
-        if (!key.startsWith('NOTIF_')) continue;
+        if (!key.startsWith('NOTIF_') && !key.startsWith('SERVICE_')) continue;
         await FeatureFlags.setOverride(key, enabled);
       }
 
       const updatedFlags = await FeatureFlags.getAll();
       const notifFlags = Object.entries(updatedFlags)
-        .filter(([k]) => k.startsWith('NOTIF_'))
+        .filter(([k]) => k.startsWith('NOTIF_') || k.startsWith('SERVICE_'))
         .reduce((acc, [k, v]) => {
           acc[k] = v;
           return acc;
