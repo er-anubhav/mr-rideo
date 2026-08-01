@@ -1443,13 +1443,22 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
 
     return Scaffold(
       backgroundColor: AppColors.surface,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 22),
+          tooltip: "Help & Support",
+          onPressed: () => showDriverOnboardingHelpBottomSheet(context),
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 40),
+              const SizedBox(height: 16),
 
               // Animated pulsing status indicator
               AnimatedBuilder(
