@@ -248,17 +248,18 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                     elevation: 1,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     child: ExpansionTile(
+                      initiallyExpanded: true,
                       leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
                       title: Text(
                         faq['question'] ?? '',
-                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
                       ),
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
                           child: Text(
                             faq['answer'] ?? '',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
                           ),
                         ),
                       ],
@@ -277,17 +278,18 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                   elevation: 1,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ExpansionTile(
+                    initiallyExpanded: true,
                     leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
                     title: Text(
                       faq['question'] ?? '',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
                     ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
                         child: Text(
                           faq['answer'] ?? '',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
                         ),
                       ),
                     ],
@@ -305,17 +307,18 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                   elevation: 1,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ExpansionTile(
+                    initiallyExpanded: true,
                     leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
                     title: Text(
                       faq['question'] ?? '',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 13.5, color: AppColors.textPrimary),
                     ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
                         child: Text(
                           faq['answer'] ?? '',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400, fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
                         ),
                       ),
                     ],

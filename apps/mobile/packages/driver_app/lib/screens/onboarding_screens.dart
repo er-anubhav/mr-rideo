@@ -938,6 +938,7 @@ Widget _buildFaqTile({
   required String question,
   required String answer,
   required IconData icon,
+  bool initiallyExpanded = true,
 }) {
   return Container(
     margin: const EdgeInsets.only(bottom: 10),
@@ -949,12 +950,13 @@ Widget _buildFaqTile({
     child: Theme(
       data: ThemeData().copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
         leading: Icon(icon, color: AppColors.primary, size: 20),
         title: Text(
           question,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 13.5,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
             color: AppColors.textPrimary,
           ),
         ),
@@ -964,6 +966,7 @@ Widget _buildFaqTile({
             answer,
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12.5,
+              fontWeight: FontWeight.w400,
               color: AppColors.textSecondary,
               height: 1.5,
             ),
