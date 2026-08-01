@@ -44,8 +44,8 @@ export default function SupportDesk() {
   const token = localStorage.getItem('adminToken') || '';
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
 
-  const fetchTickets = useCallback(async () => {
-    setLoading(true);
+  const fetchTickets = useCallback(async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
     setError(null);
     try {
       const response = await axios.get('/api/admin/tickets', authHeader);
@@ -60,16 +60,18 @@ export default function SupportDesk() {
         });
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to fetch customer support tickets');
+      if (!isSilent) {
+        setError(err.response?.data?.error || 'Failed to fetch customer support tickets');
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   useEffect(() => {
-    fetchTickets();
-    const interval = setInterval(fetchTickets, 5000);
+    fetchTickets(false);
+    const interval = setInterval(() => fetchTickets(true), 5000);
     return () => clearInterval(interval);
   }, [fetchTickets]);
 
@@ -147,7 +149,7 @@ export default function SupportDesk() {
           </p>
         </div>
         <button
-          onClick={fetchTickets}
+          onClick={() => fetchTickets(false)}
           disabled={loading}
           className="px-3.5 py-2 bg-[var(--surface-raised)] border border-[var(--border)] rounded-lg text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg)] flex items-center gap-2 shadow-sm"
         >
@@ -313,24 +315,33 @@ export default function SupportDesk() {
                 </p>
                 <div className="p-4 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs leading-relaxed text-[var(--text-primary)] max-h-64 overflow-y-auto space-y-3">
                   {selectedTicket.messages && selectedTicket.messages.length > 0 ? (
-                    selectedTicket.messages.map((msg) => (
-                      <div
-                        key={msg.id}
-                        className={`p-3 rounded-lg border ${
-                          msg.senderRole === 'ADMIN'
-                            ? 'bg-amber-500/10 border-amber-500/20 text-amber-200'
-                            : 'bg-slate-800/40 border-slate-700/50 text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1 font-semibold text-[11px] opacity-80">
-                          <span>{msg.senderRole === 'ADMIN' ? '👑 Support Admin' : `👤 Customer (${msg.senderRole})`}</span>
-                          <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    selectedTicket.messages.map((msg) => {
+                      const isAdmin = msg.senderRole === 'ADMIN';
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`p-3 rounded-lg border shadow-sm ${
+                            isAdmin
+                              ? 'bg-amber-900/90 border-amber-700 text-amber-50'
+                              : 'bg-slate-900/90 border-slate-700 text-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1.5 font-semibold text-[11px]">
+                            <span className={isAdmin ? 'text-amber-300' : 'text-blue-300'}>
+                              {isAdmin ? '👑 Support Admin' : `👤 Customer (${msg.senderRole})`}
+                            </span>
+                            <span className="text-slate-300 text-[10px] opacity-80">
+                              {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="whitespace-pre-wrap font-sans text-xs leading-relaxed font-normal">
+                            {msg.message}
+                          </p>
                         </div>
-                        <p className="whitespace-pre-wrap font-sans text-xs">{msg.message}</p>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
-                    <p className="whitespace-pre-wrap font-mono">{selectedTicket.description}</p>
+                    <p className="whitespace-pre-wrap font-mono text-slate-300">{selectedTicket.description}</p>
                   )}
                 </div>
               </div>
