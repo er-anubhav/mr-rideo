@@ -559,7 +559,20 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         }
       }
 
-        return reply.code(200).send({ status: 'success', message: 'User/Driver activated successfully', user });
+      // Write domain event to Outbox for WhatsApp activation / KYC approval notification
+      await prisma.outboxEvent.create({
+        data: {
+          eventType: 'KycApproved',
+          eventVersion: 'v1',
+          userId: user.id,
+          payload: {
+            phone: user.phone,
+            name: user.name || 'Partner Driver',
+          },
+        },
+      }).catch(err => logger.error({ err, userId }, 'Failed to insert KycApproved outbox event'));
+
+      return reply.code(200).send({ status: 'success', message: 'User/Driver activated successfully', user });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/:userId/activate');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
@@ -571,6 +584,7 @@ export async function adminOpsRoutes(server: FastifyInstance) {
     try {
       requireAdmin(request);
       const { userId } = request.params as { userId: string };
+      const { reason } = (request.body as any) || {};
 
       const targetUser = await prisma.user.findUnique({ where: { id: userId } });
       if (targetUser && targetUser.role === 'ADMIN') {
@@ -596,6 +610,21 @@ export async function adminOpsRoutes(server: FastifyInstance) {
           await redisClient.zrem('drivers:geo', userId);
         }
       }
+
+      // Write domain events to Outbox for AccountSuspended / KycRejected notifications
+      const eventType = user.role === 'DRIVER' ? 'KycRejected' : 'AccountSuspended';
+      await prisma.outboxEvent.create({
+        data: {
+          eventType,
+          eventVersion: 'v1',
+          userId: user.id,
+          payload: {
+            phone: user.phone,
+            name: user.name || 'User',
+            reason: reason || 'Violation of Platform Policy',
+          },
+        },
+      }).catch(err => logger.error({ err, userId }, 'Failed to insert suspension outbox event'));
 
       return reply.code(200).send({ status: 'success', message: 'User/Driver suspended successfully', user });
     } catch (err: any) {
@@ -802,7 +831,7 @@ async function safeDeleteUsers(userIds: string[]) {
   server.get('/api/admin/tickets', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       requireAdmin(request);
-      const tickets = await prisma.supportTicket.findMany({
+      const tickets = await (prisma as any).supportTicket.findMany({
         include: {
           user: {
             select: {
@@ -812,6 +841,9 @@ async function safeDeleteUsers(userIds: string[]) {
               email: true,
               role: true,
             },
+          },
+          messages: {
+            orderBy: { createdAt: 'asc' },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -824,34 +856,85 @@ async function safeDeleteUsers(userIds: string[]) {
     }
   });
 
-  // 10. POST /api/admin/tickets/:ticketId/reply - Reply or resolve customer care ticket
-  server.post('/api/admin/tickets/:ticketId/reply', async (request: FastifyRequest, reply: FastifyReply) => {
+  // 9b. GET /api/admin/tickets/:ticketId/messages - Fetch thread history for admin
+  server.get('/api/admin/tickets/:ticketId/messages', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       requireAdmin(request);
       const { ticketId } = request.params as { ticketId: string };
+
+      const ticket = await (prisma as any).supportTicket.findUnique({
+        where: { id: ticketId },
+        include: {
+          user: { select: { id: true, name: true, phone: true, role: true } },
+          messages: { orderBy: { createdAt: 'asc' } },
+        },
+      });
+
+      if (!ticket) {
+        return reply.code(404).send({ error: 'Ticket not found' });
+      }
+
+      return reply.code(200).send({ status: 'success', ticket });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/tickets/:ticketId/messages');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 10. POST /api/admin/tickets/:ticketId/reply - Reply or resolve customer care ticket & dispatch notifications
+  server.post('/api/admin/tickets/:ticketId/reply', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const adminUser = requireAdmin(request);
+      const { ticketId } = request.params as { ticketId: string };
       const { replyMessage, status } = (request.body as any) || {};
 
-      const existing = await prisma.supportTicket.findUnique({
+      const existing = await (prisma as any).supportTicket.findUnique({
         where: { id: ticketId },
+        include: { user: true },
       });
 
       if (!existing) {
         return reply.code(404).send({ error: 'Ticket not found' });
       }
 
-      const updatedDescription = replyMessage
-        ? `${existing.description}\n\n--- [Admin Support Reply] ---\n${replyMessage}`
-        : existing.description;
+      // Create Admin Chat Support Message
+      let chatMsg = null;
+      if (replyMessage) {
+        chatMsg = await (prisma as any).supportMessage.create({
+          data: {
+            ticketId,
+            senderId: adminUser.userId,
+            senderRole: 'ADMIN',
+            message: replyMessage,
+          },
+        });
+      }
 
-      const updated = await prisma.supportTicket.update({
+      const updated = await (prisma as any).supportTicket.update({
         where: { id: ticketId },
         data: {
-          description: updatedDescription,
           status: status || 'RESOLVED',
         },
       });
 
-      return reply.code(200).send({ status: 'success', ticket: updated });
+      // Dispatch Outbox Notification to user via WhatsApp & FCM Push
+      if (replyMessage && existing.user) {
+        await (prisma as any).outboxEvent.create({
+          data: {
+            eventType: 'SupportMessageReceived',
+            eventVersion: 'v1',
+            userId: existing.userId,
+            payload: {
+              phone: existing.user.phone,
+              subject: existing.subject,
+              message: replyMessage,
+              senderRole: 'ADMIN',
+            },
+          },
+        }).catch((err: any) => logger.error({ err, ticketId }, 'Failed to insert SupportMessageReceived admin outbox event'));
+      }
+
+      return reply.code(200).send({ status: 'success', ticket: updated, chatMsg });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/tickets/:ticketId/reply');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });

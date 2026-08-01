@@ -23,7 +23,7 @@ class ApiClient {
       return envApiUrl;
     }
     // Production Server IP
-    return 'http://222.167.207.239:8080/api';
+    return 'https://222.167.207.239.nip.io/api';
   }
 
   Future<String?> getToken() async {
@@ -118,11 +118,6 @@ class ApiClient {
   }
 
   dynamic _processResponse(http.Response response) {
-    if (response.statusCode == 401) {
-      clearToken();
-      throw ApiException('Unauthorized access', statusCode: 401);
-    }
-
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isNotEmpty) {
         return jsonDecode(response.body);
@@ -145,6 +140,11 @@ class ApiClient {
         if (response.body.isNotEmpty) {
           message = response.body;
         }
+      }
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        clearToken();
+        throw ApiException(message, statusCode: response.statusCode);
       }
       if (response.statusCode == 429 ||
           (response.headers['x-ratelimit-remaining'] == '0') ||

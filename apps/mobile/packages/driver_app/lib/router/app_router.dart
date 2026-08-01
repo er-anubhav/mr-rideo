@@ -13,6 +13,7 @@ import '../screens/trip_active_screen.dart';
 import '../screens/trip_end_screen.dart';
 import '../screens/earnings_screen.dart';
 import '../screens/profile_screen.dart';
+import '../screens/settings_screen.dart';
 import '../screens/location_permission_screen.dart';
 
 class DriverShellScaffold extends ConsumerWidget {
@@ -46,7 +47,7 @@ class DriverShellScaffold extends ConsumerWidget {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              const numTabs = 3;
+              const numTabs = 4;
               final tabWidth = constraints.maxWidth / numTabs;
               final indicatorLeft = selectedIndex * tabWidth;
 
@@ -113,6 +114,15 @@ class DriverShellScaffold extends ConsumerWidget {
                         icon: LucideIcons.user,
                         label: "Profile",
                         onTap: () => navigationShell.goBranch(2, initialLocation: 2 == selectedIndex),
+                      ),
+                      _buildNavItem(
+                        context,
+                        ref,
+                        index: 3,
+                        selectedIndex: selectedIndex,
+                        icon: LucideIcons.settings,
+                        label: "Settings",
+                        onTap: () => navigationShell.goBranch(3, initialLocation: 3 == selectedIndex),
                       ),
                     ],
                   ),
@@ -260,6 +270,14 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: '/profile',
               builder: (context, state) => const ProfileScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/settings',
+              builder: (context, state) => const SettingsScreen(),
             ),
           ],
         ),

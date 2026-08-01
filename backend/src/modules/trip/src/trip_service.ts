@@ -134,6 +134,23 @@ export class TripService {
       driverLng: driver?.lng ? parseFloat(driver.lng) : trip.pickupLng,
     });
 
+    // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+    await prisma.outboxEvent.create({
+      data: {
+        eventType: 'DriverAssigned',
+        eventVersion: 'v1',
+        rideId: tripId,
+        userId: trip.riderId,
+        payload: {
+          riderPhone: rider?.phone,
+          driverName,
+          vehicleModel: driver?.vehicleName || 'Maruti Swift',
+          licencePlate: driver?.vehicleNumber || 'UP32-AB-9999',
+          otp: trip.otp,
+        },
+      },
+    }).catch(err => logger.error({ err }, 'Failed to insert DriverAssigned outbox event'));
+
     return trip;
   }
 
@@ -172,6 +189,22 @@ export class TripService {
       'Your driver has arrived at the pickup location.',
       { tripId }
     ).catch(e => logger.error(e));
+
+    // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+    await prisma.outboxEvent.create({
+      data: {
+        eventType: 'DriverArrived',
+        eventVersion: 'v1',
+        rideId: tripId,
+        userId: trip.riderId,
+        payload: {
+          riderPhone: rider?.phone,
+          driverName: 'Assigned Driver',
+          vehicleModel: 'Cab',
+          licencePlate: 'UP32-AB-9999',
+        },
+      },
+    }).catch(err => logger.error({ err }, 'Failed to insert DriverArrived outbox event'));
 
     return trip;
   }
@@ -260,6 +293,22 @@ export class TripService {
       'Your trip has ended. Thank you for riding with Mr. Rideo!',
       { tripId }
     ).catch(e => logger.error(e));
+
+    // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+    await prisma.outboxEvent.create({
+      data: {
+        eventType: 'RideCompleted',
+        eventVersion: 'v1',
+        rideId: tripId,
+        userId: trip.riderId,
+        payload: {
+          riderPhone: rider?.phone,
+          finalFare: Number(dbTrip.estimatedFare),
+          pickupAddress: dbTrip.pickupAddress || 'Pickup Point',
+          dropoffAddress: dbTrip.dropoffAddress || 'Dropoff Point',
+        },
+      },
+    }).catch(err => logger.error({ err }, 'Failed to insert RideCompleted outbox event'));
 
     return trip;
   }

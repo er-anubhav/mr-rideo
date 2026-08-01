@@ -36,24 +36,15 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Listen for state change to matched
+    // Listen for state change to matched or in progress
     ref.listen<BookingState>(bookingProvider, (previous, next) {
-      if (next.status == RideBookingStatus.driverArriving) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "🎉 Captain ${next.driverName ?? 'found'}! On the way to you.",
-              style: GoogleFonts.plusJakartaSans(color: Colors.white),
-            ),
-            backgroundColor: const Color(0xFF10B981),
-            duration: const Duration(seconds: 3),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.only(bottom: 80, left: 16, right: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        );
-        context.go('/tracking');
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (next.status == RideBookingStatus.driverArriving ||
+            next.status == RideBookingStatus.inProgress) {
+          context.go('/tracking');
+        }
+      });
     });
 
     final themeMode = ref.watch(themeProvider);
@@ -205,8 +196,12 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                     text: "Cancel Ride Request",
                     height: 40,
                     onPressed: () {
-                      ref.read(bookingProvider.notifier).reset();
-                      context.pop();
+                      ref.read(bookingProvider.notifier).cancelTrip();
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/home');
+                      }
                     },
                   ),
                 ],

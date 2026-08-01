@@ -310,43 +310,164 @@ export async function userApiRoutes(server: FastifyInstance) {
   // ─── 6. SOS CONTACTS: GET/POST/DELETE /api/sos/contacts ──────────────────
   server.get('/api/sos/contacts', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = (request as any).user;
-    const items = sosContactsStore.get(user.userId) || [
-      { id: '1', name: 'Papa (Primary)', phone: '+91 98765 98765' },
-      { id: '2', name: 'Emergency Support', phone: '+91 11211 21120' },
-    ];
-    sosContactsStore.set(user.userId, items);
-    return reply.code(200).send(items);
+    try {
+      const contacts = await prisma.emergencyContact.findMany({
+        where: { userId: user.userId },
+        orderBy: { createdAt: 'desc' },
+      });
+      return reply.code(200).send(contacts.map(c => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        relationship: c.relationship,
+        isNotifyWhatsapp: c.isNotifyWhatsapp,
+      })));
+    } catch (_) {
+      const items = sosContactsStore.get(user.userId) || [
+        { id: '1', name: 'Papa (Primary)', phone: '+91 98765 98765' },
+        { id: '2', name: 'Emergency Support', phone: '+91 11211 21120' },
+      ];
+      return reply.code(200).send(items);
+    }
   });
 
   server.post('/api/sos/contact', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = (request as any).user;
     const body = (request.body as any) || {};
-    const items = sosContactsStore.get(user.userId) || [];
-    const newItem = {
-      id: Date.now().toString(),
-      name: body.name || 'Emergency Contact',
-      phone: body.phone || body.phoneNumber || '',
-    };
-    const updated = [...items, newItem];
-    sosContactsStore.set(user.userId, updated);
-    return reply.code(201).send(newItem);
+    try {
+      const newContact = await prisma.emergencyContact.create({
+        data: {
+          userId: user.userId,
+          name: body.name || 'Emergency Contact',
+          phone: body.phone || body.phoneNumber || '',
+          relationship: body.relationship || 'Family',
+          isNotifyWhatsapp: body.isNotifyWhatsapp !== false,
+        },
+      });
+      return reply.code(201).send({
+        id: newContact.id,
+        name: newContact.name,
+        phone: newContact.phone,
+        relationship: newContact.relationship,
+        isNotifyWhatsapp: newContact.isNotifyWhatsapp,
+      });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
   });
 
   server.delete('/api/sos/contact/:id', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = (request as any).user;
     const { id } = request.params as any;
-    const items = sosContactsStore.get(user.userId) || [];
-    const updated = items.filter(i => i.id !== id);
-    sosContactsStore.set(user.userId, updated);
-    return reply.code(200).send({ status: 'success' });
+    try {
+      await prisma.emergencyContact.deleteMany({
+        where: { id, userId: user.userId },
+      });
+      return reply.code(200).send({ status: 'success' });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
   });
 
-  // ─── 7. SUPPORT TICKETS: GET/POST /api/support/tickets ──────────────────
+  server.post('/api/sos/trigger', async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = (request as any).user;
+    const body = (request.body as any) || {};
+
+    try {
+      const dbUser = await prisma.user.findUnique({ where: { id: user.userId } });
+      const activeTrip = await prisma.trip.findFirst({
+        where: { riderId: user.userId, status: { in: ['ASSIGNED', 'ARRIVED', 'IN_PROGRESS'] } },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      let driverName = 'Assigned Driver';
+      let vehiclePlate = 'UP32-AB-9999';
+
+      if (activeTrip?.driverId) {
+        const driver = await prisma.user.findUnique({ where: { id: activeTrip.driverId } });
+        if (driver?.name) driverName = driver.name;
+        const driverProfile = await prisma.driverProfile.findUnique({ where: { driverId: activeTrip.driverId } });
+        if (driverProfile?.licencePlate) vehiclePlate = driverProfile.licencePlate;
+      }
+
+      const outboxEvent = await prisma.outboxEvent.create({
+        data: {
+          eventType: 'SOSActivated',
+          eventVersion: 'v1',
+          rideId: activeTrip?.id || null,
+          userId: user.userId,
+          payload: {
+            riderName: dbUser?.name || 'Rider',
+            riderPhone: dbUser?.phone,
+            currentLat: body.currentLat || (activeTrip ? Number(activeTrip.pickupLat) : 26.8467),
+            currentLng: body.currentLng || (activeTrip ? Number(activeTrip.pickupLng) : 80.9462),
+            pickupAddress: activeTrip?.pickupAddress || 'Lucknow City Center',
+            driverName,
+            vehiclePlate,
+            trackingUrl: activeTrip ? `https://mrrideo.com/track/${activeTrip.id}` : 'https://mrrideo.com',
+          },
+        },
+      });
+
+      return reply.code(200).send({
+        status: 'success',
+        message: 'SOS Emergency Alert dispatched to emergency contacts via Outbox Relay.',
+        eventId: outboxEvent.id,
+      });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  // ─── 6b. FCM DEVICE TOKEN REGISTRATION: POST /api/user/device-token ──────
+  server.post('/api/user/device-token', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const user = (request as any).user;
+      const { fcmToken, deviceId = 'default_device', platform = 'android', appVersion = '1.0.0' } = (request.body as any) || {};
+
+      if (!fcmToken) {
+        return reply.code(400).send({ error: 'fcmToken is required' });
+      }
+
+      const device = await prisma.userDevice.upsert({
+        where: {
+          userId_deviceId: {
+            userId: user.userId,
+            deviceId,
+          },
+        },
+        update: {
+          fcmToken,
+          platform,
+          appVersion,
+          isActive: true,
+          lastSeenAt: new Date(),
+        },
+        create: {
+          userId: user.userId,
+          deviceId,
+          fcmToken,
+          platform,
+          appVersion,
+          isActive: true,
+        },
+      });
+
+      logger.info({ userId: user.userId, deviceId, platform }, 'FCM Device token registered successfully');
+      return reply.code(200).send({ status: 'success', deviceId: device.deviceId, message: 'FCM Device token registered successfully' });
+    } catch (err: any) {
+      logger.error({ err }, 'Error in POST /api/user/device-token');
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  // ─── 7. SUPPORT TICKETS & CHAT MESSAGES: GET/POST /api/support/tickets ───
   server.get('/api/support/tickets', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const user = (request as any).user;
       const dbTickets: any[] = await (prisma as any).supportTicket.findMany({
         where: { userId: user.userId },
+        include: { messages: true },
         orderBy: { createdAt: 'desc' },
       });
       const items = dbTickets.map((t: any) => ({
@@ -356,8 +477,85 @@ export async function userApiRoutes(server: FastifyInstance) {
         subject: t.subject,
         date: t.createdAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
         status: t.status,
+        messageCount: t.messages?.length || 0,
       }));
       return reply.code(200).send(items);
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  server.get('/api/support/ticket/:ticketId/messages', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const user = (request as any).user;
+      const { ticketId } = request.params as { ticketId: string };
+
+      const ticket: any = await (prisma as any).supportTicket.findFirst({
+        where: { id: ticketId, userId: user.userId },
+        include: { messages: { orderBy: { createdAt: 'asc' } } },
+      });
+
+      if (!ticket) {
+        return reply.code(404).send({ error: 'Support ticket not found' });
+      }
+
+      return reply.code(200).send({
+        ticketId: ticket.id,
+        subject: ticket.subject,
+        category: ticket.category,
+        status: ticket.status,
+        messages: ticket.messages,
+      });
+    } catch (err: any) {
+      return reply.code(500).send({ error: err.message });
+    }
+  });
+
+  server.post('/api/support/ticket/:ticketId/reply', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const user = (request as any).user;
+      const { ticketId } = request.params as { ticketId: string };
+      const { message } = (request.body as any) || {};
+
+      if (!message) {
+        return reply.code(400).send({ error: 'Message content is required' });
+      }
+
+      const ticket: any = await (prisma as any).supportTicket.findFirst({
+        where: { id: ticketId, userId: user.userId },
+      });
+
+      if (!ticket) {
+        return reply.code(404).send({ error: 'Support ticket not found' });
+      }
+
+      const chatMsg = await (prisma as any).supportMessage.create({
+        data: {
+          ticketId,
+          senderId: user.userId,
+          senderRole: user.role || 'RIDER',
+          message,
+        },
+      });
+
+      const recipientUser = await prisma.user.findUnique({ where: { id: ticket.userId } });
+
+      // Create SupportMessageReceived event for WhatsApp + Push Notification
+      await prisma.outboxEvent.create({
+        data: {
+          eventType: 'SupportMessageReceived',
+          eventVersion: 'v1',
+          userId: ticket.userId,
+          payload: {
+            phone: recipientUser?.phone,
+            subject: ticket.subject,
+            message,
+            senderRole: user.role || 'RIDER',
+          },
+        },
+      }).catch((err: any) => logger.error({ err, ticketId }, 'Failed to insert SupportMessageReceived outbox event'));
+
+      return reply.code(201).send({ status: 'success', chatMsg });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message });
     }
@@ -367,7 +565,7 @@ export async function userApiRoutes(server: FastifyInstance) {
     try {
       const user = (request as any).user;
       const body = (request.body as any) || {};
-      const newTicket: any = await (prisma as any).supportTicket.create({
+      const newTicket: any = await prisma.supportTicket.create({
         data: {
           userId: user.userId,
           subject: body.subject || body.category || 'General Support Ticket',

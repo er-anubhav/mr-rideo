@@ -1,6 +1,6 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthService } from './auth_service';
-import { UnauthorizedError } from '../../../shared/errors';
+import { AppError, UnauthorizedError } from '../../../shared/errors';
 import { prisma } from '../../../shared/prisma';
 
 export async function verifyJwtMiddleware(request: FastifyRequest, reply: FastifyReply) {
@@ -53,24 +53,19 @@ export async function verifyJwtMiddleware(request: FastifyRequest, reply: Fastif
       console.log(`[TRACE-AUTH-${reqId}-4] DB user query result:`, dbUser ? `Found (role: ${dbUser.role}, status: ${dbUser.status})` : 'Not found');
 
       if (!dbUser) {
-        console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-        return reply.code(401).send({ status: 'error', code: 'USER_DELETED', message: 'User account has been deleted' });
+        throw new UnauthorizedError('User account has been deleted');
       }
 
       if (dbUser.status === 'SUSPENDED') {
-        console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-        return reply.code(403).send({ status: 'error', code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended by administrator' });
+        throw new UnauthorizedError('Account is suspended by administrator');
       }
     }
 
     (request as any).user = decoded;
-    console.log(`[TRACE-AUTH-${reqId}-5] verifyJwtMiddleware success for user ${decoded?.userId}`);
-    console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
   } catch (err: any) {
-    console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-    if (err instanceof UnauthorizedError) {
-      return reply.code(err.statusCode).send(err.toRFC7807(request.url));
+    if (err instanceof AppError) {
+      throw err;
     }
-    return reply.code(401).send({ error: 'Unauthorized' });
+    throw new UnauthorizedError(err?.message || 'Unauthorized');
   }
 }

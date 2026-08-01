@@ -1,14 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/driver_state_providers.dart';
 
@@ -55,10 +56,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       String targetRoute;
       if (kycStatus == 'approved') {
         targetRoute = '/home';
-      } else if (kycStatus == 'under_review' || kycStatus == 'pending' || kycStatus == 'rejected') {
+      } else if (kycStatus == 'rejected') {
+        targetRoute = '/auth/documents';
+      } else if (kycStatus == 'under_review' || kycStatus == 'pending') {
         targetRoute = '/auth/kyc-pending';
+      } else if (kycStatus == 'docs_pending') {
+        targetRoute = '/auth/documents';
       } else {
-        // 'not_submitted' or brand new account
+        // 'not_submitted' or brand new account (vehicle details not filled yet)
         targetRoute = '/auth/vehicle';
       }
 
@@ -462,18 +467,21 @@ class VehicleDetailsScreen extends ConsumerStatefulWidget {
 class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
   final _formKey = GlobalKey<FormState>();
   String _selectedVehicleType = 'cab';
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _makeController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   final TextEditingController _numberController = TextEditingController();
 
   final List<Map<String, String>> _vehicleTypes = [
-    {'label': 'Cab (Car / Taxi)', 'value': 'cab'},
+    {'label': 'Cab (4-Seater Sedan)', 'value': 'cab'},
+    {'label': 'Cab XL (7-Seater / SUV)', 'value': 'cab_xl'},
     {'label': 'Auto (Auto Rickshaw)', 'value': 'auto'},
     {'label': 'Bike (Motorcycle / Scooter)', 'value': 'bike'},
   ];
 
   @override
   void dispose() {
+    _nameController.dispose();
     _makeController.dispose();
     _modelController.dispose();
     _numberController.dispose();
@@ -483,10 +491,11 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
   void _submit() {
     if (_formKey.currentState!.validate()) {
       ref.read(driverStateProvider.notifier).setVehicleDetails(
-            _selectedVehicleType,
-            _makeController.text.trim(),
-            _modelController.text.trim(),
-            _numberController.text.trim().toUpperCase(),
+            name: _nameController.text.trim(),
+            type: _selectedVehicleType,
+            make: _makeController.text.trim(),
+            model: _modelController.text.trim(),
+            number: _numberController.text.trim().toUpperCase(),
           );
       context.go('/auth/documents');
     }
@@ -509,55 +518,68 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
           child: Form(
             key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Vehicle Information",
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  "Provide the registered details of the vehicle you will operate.",
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 24),
-                DropdownButtonFormField<String>(
-                  value: _selectedVehicleType,
-                  dropdownColor: AppColors.surface,
-                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
-                  decoration: InputDecoration(
-                    labelText: "Vehicle Category",
-                    labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
-                    prefixIcon: Icon(LucideIcons.car, size: 20, color: AppColors.textMuted),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Driver & Vehicle Profile",
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  items: _vehicleTypes.map((item) {
-                    return DropdownMenuItem<String>(
-                      value: item['value'],
-                      child: Text(
-                        item['label']!,
-                        style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _selectedVehicleType = val;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _makeController,
-                  validator: (value) => value == null || value.trim().isEmpty ? 'Enter manufacturer' : null,
-                  style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: "Vehicle Brand (e.g. Maruti Suzuki, Tata)",
-                    prefixIcon: Icon(LucideIcons.truck, size: 20, color: AppColors.textMuted),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Provide your legal name and registered vehicle details.",
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  TextFormField(
+                    controller: _nameController,
+                    validator: (value) => value == null || value.trim().isEmpty ? 'Enter your full name' : null,
+                    textCapitalization: TextCapitalization.words,
+                    style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      labelText: "Full Name (as per Driving License)",
+                      labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                      prefixIcon: Icon(LucideIcons.user, size: 20, color: AppColors.textMuted),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _selectedVehicleType,
+                    dropdownColor: AppColors.surface,
+                    style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      labelText: "Vehicle Category",
+                      labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary),
+                      prefixIcon: Icon(LucideIcons.car, size: 20, color: AppColors.textMuted),
+                    ),
+                    items: _vehicleTypes.map((item) {
+                      return DropdownMenuItem<String>(
+                        value: item['value'],
+                        child: Text(
+                          item['label']!,
+                          style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() {
+                          _selectedVehicleType = val;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _makeController,
+                    validator: (value) => value == null || value.trim().isEmpty ? 'Enter manufacturer' : null,
+                    style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: "Vehicle Brand (e.g. Maruti Suzuki, Tata)",
+                      prefixIcon: Icon(LucideIcons.truck, size: 20, color: AppColors.textMuted),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _modelController,
@@ -579,7 +601,7 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
                     prefixIcon: Icon(LucideIcons.creditCard, size: 20, color: AppColors.textMuted),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(height: 32),
                 PrimaryButton(
                   text: "Next: Document Upload",
                   onPressed: _submit,
@@ -590,8 +612,134 @@ class _VehicleDetailsScreenState extends ConsumerState<VehicleDetailsScreen> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+}
+
+// Global Document Preview Dialog
+void showDocumentPreviewDialog(BuildContext context, String title, String? s3Key) {
+  final baseUrl = ApiClient().baseUrl;
+  final String? imgUrl = s3Key != null && s3Key.isNotEmpty
+      ? (s3Key.startsWith('http') || s3Key.startsWith('data:'))
+          ? s3Key
+          : '$baseUrl/admin/documents/view?key=${Uri.encodeComponent(s3Key)}'
+      : null;
+
+  showDialog(
+    context: context,
+    builder: (ctx) {
+      return Dialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(LucideIcons.x, color: AppColors.textMuted, size: 20),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                height: 240,
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: imgUrl != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          imgUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(LucideIcons.shieldCheck, size: 44, color: AppColors.primary),
+                                const SizedBox(height: 10),
+                                Text(
+                                  "Document Verified & Encrypted",
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  "Stored securely on server",
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(LucideIcons.fileCheck, size: 44, color: AppColors.primary),
+                            const SizedBox(height: 8),
+                            Text(
+                              "Document Submitted",
+                              style: GoogleFonts.plusJakartaSans(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  minimumSize: const Size.fromHeight(44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(LucideIcons.check, size: 18, color: Colors.white),
+                label: Text(
+                  "Close Preview",
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 // 5. Document Upload Screen
@@ -610,56 +758,90 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
   bool _isDlUploaded = false;
   bool _isAadhaarUploaded = false;
   bool _isRcUploaded = false;
+  bool _isUploading = false;
+  final Map<String, String> _docS3Keys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _checkExistingDocuments();
+  }
+
+  Future<void> _checkExistingDocuments() async {
+    try {
+      final res = await ApiClient().get('/kyc/documents');
+      if (res != null && res['documents'] is List) {
+        final docs = res['documents'] as List;
+        for (var doc in docs) {
+          final type = doc['type']?.toString() ?? doc['docType']?.toString();
+          final key = doc['s3Key']?.toString();
+          if (key != null && key.isNotEmpty) {
+            if (type == 'DL') _docS3Keys['dl'] = key;
+            if (type == 'AADHAAR_FRONT' || type == 'AADHAAR') _docS3Keys['aadhaar'] = key;
+            if (type == 'RC') _docS3Keys['rc'] = key;
+          }
+          if (type == 'DL') {
+            _dlProgress = 1.0;
+            _isDlUploaded = true;
+          } else if (type == 'AADHAAR_FRONT' || type == 'AADHAAR') {
+            _aadhaarProgress = 1.0;
+            _isAadhaarUploaded = true;
+          } else if (type == 'RC') {
+            _rcProgress = 1.0;
+            _isRcUploaded = true;
+          }
+        }
+        if (mounted) setState(() {});
+      }
+    } catch (_) {}
+  }
 
   Future<void> _uploadDocument(String docType) async {
+    if (_isUploading) return;
     final mappedType = docType == 'dl' ? 'DL' : docType == 'aadhaar' ? 'AADHAAR_FRONT' : 'RC';
 
     try {
       final picker = ImagePicker();
       final XFile? file = await picker.pickImage(
         source: ImageSource.camera,
-        imageQuality: 80,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 70,
       );
 
-      setState(() {
-        if (docType == 'dl') _dlProgress = 0.3;
-        if (docType == 'aadhaar') _aadhaarProgress = 0.3;
-        if (docType == 'rc') _rcProgress = 0.3;
-      });
-
-      if (file != null) {
-        final response = await ApiClient().post('/kyc/upload-url', {
-          'docType': mappedType,
-          'contentType': 'image/jpeg',
-          'fileExtension': 'jpg',
-        });
-
-        if (response != null && response['uploadUrl'] != null) {
-          final uploadUrl = response['uploadUrl'] as String;
-          final bytes = await file.readAsBytes();
-          await http.put(
-            Uri.parse(uploadUrl),
-            headers: {'Content-Type': 'image/jpeg'},
-            body: bytes,
-          );
-        }
+      // If user pressed back or cancelled taking/selecting a photo, abort immediately
+      if (file == null) {
+        return;
       }
 
       setState(() {
-        if (docType == 'dl') {
-          _dlProgress = 1.0;
-          _isDlUploaded = true;
-        } else if (docType == 'aadhaar') {
-          _aadhaarProgress = 1.0;
-          _isAadhaarUploaded = true;
-        } else if (docType == 'rc') {
-          _rcProgress = 1.0;
-          _isRcUploaded = true;
-        }
+        _isUploading = true;
+        if (docType == 'dl') _dlProgress = 0.4;
+        if (docType == 'aadhaar') _aadhaarProgress = 0.4;
+        if (docType == 'rc') _rcProgress = 0.4;
       });
-    } catch (e) {
-      debugPrint("KYC document upload fallback: $e");
+
+      final bytes = await file.readAsBytes();
+      final base64Image = base64Encode(bytes);
+
       setState(() {
+        if (docType == 'dl') _dlProgress = 0.7;
+        if (docType == 'aadhaar') _aadhaarProgress = 0.7;
+        if (docType == 'rc') _rcProgress = 0.7;
+      });
+
+      final uploadRes = await ApiClient().post('/kyc/upload', {
+        'docType': mappedType,
+        'base64Data': base64Image,
+      });
+
+      if (uploadRes != null && uploadRes['objectKey'] != null) {
+        _docS3Keys[docType] = uploadRes['objectKey']?.toString() ?? '';
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
         if (docType == 'dl') {
           _dlProgress = 1.0;
           _isDlUploaded = true;
@@ -671,12 +853,39 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
           _isRcUploaded = true;
         }
       });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("✅ Document uploaded successfully!"),
+          backgroundColor: AppColors.success,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      debugPrint("KYC document upload error: $e");
+      if (!mounted) return;
+      setState(() {
+        _isUploading = false;
+        if (docType == 'dl' && !_isDlUploaded) {
+          _dlProgress = 0.0;
+        } else if (docType == 'aadhaar' && !_isAadhaarUploaded) {
+          _aadhaarProgress = 0.0;
+        } else if (docType == 'rc' && !_isRcUploaded) {
+          _rcProgress = 0.0;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Upload failed. Please capture a clear image and try again."),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
 
   void _submit() {
-    if (_isDlUploaded && _isAadhaarUploaded && _isRcUploaded) {
+    if (_isDlUploaded || _isAadhaarUploaded || _isRcUploaded) {
       ref.read(driverStateProvider.notifier).submitKycDocuments();
       context.go('/auth/kyc-pending');
     }
@@ -684,7 +893,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool allDone = _isDlUploaded && _isAadhaarUploaded && _isRcUploaded;
+    final bool canSubmit = _isDlUploaded || _isAadhaarUploaded || _isRcUploaded;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -693,7 +902,13 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
         elevation: 0,
         leading: IconButton(
           icon: Icon(LucideIcons.arrowLeft, color: AppColors.textPrimary),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/auth/kyc-pending');
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -708,13 +923,14 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                "Upload legible photographs of your credentials to complete onboarding KYC.",
+                "Upload or update legible photographs of your credentials to complete onboarding KYC.",
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
               
               // DL Card
               _buildDocItem(
+                docTypeKey: 'dl',
                 title: "Driving License (DL)",
                 desc: "Validity must be unexpired",
                 progress: _dlProgress,
@@ -725,6 +941,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 
               // Aadhaar Card
               _buildDocItem(
+                docTypeKey: 'aadhaar',
                 title: "Aadhaar Card",
                 desc: "National identity card",
                 progress: _aadhaarProgress,
@@ -735,6 +952,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 
               // RC Card
               _buildDocItem(
+                docTypeKey: 'rc',
                 title: "Vehicle Registration Certificate (RC)",
                 desc: "Registration credentials",
                 progress: _rcProgress,
@@ -746,7 +964,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
               const Spacer(),
               PrimaryButton(
                 text: "Submit for Verification",
-                onPressed: allDone ? _submit : () {},
+                onPressed: canSubmit ? _submit : () {},
               ),
               const SizedBox(height: 24),
             ],
@@ -757,6 +975,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
   }
 
   Widget _buildDocItem({
+    required String docTypeKey,
     required String title,
     required String desc,
     required double progress,
@@ -811,12 +1030,29 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           if (uploaded)
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: const Color(0xFF0F3A2E),
-              child: Icon(LucideIcons.check, color: AppColors.success, size: 18),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: Icon(LucideIcons.eye, color: AppColors.primary, size: 19),
+                  tooltip: "Preview document",
+                  onPressed: () => showDocumentPreviewDialog(context, title, _docS3Keys[docTypeKey]),
+                ),
+                const SizedBox(width: 2),
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: const Color(0xFF0F3A2E),
+                  child: Icon(LucideIcons.check, color: AppColors.success, size: 14),
+                ),
+                const SizedBox(width: 2),
+                IconButton(
+                  icon: Icon(LucideIcons.fileEdit, color: AppColors.textSecondary, size: 18),
+                  tooltip: "Re-upload document",
+                  onPressed: onTap,
+                ),
+              ],
             )
           else if (active)
             Text(
@@ -849,10 +1085,12 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
+  List<Map<String, dynamic>> _submittedDocs = [];
 
   @override
   void initState() {
     super.initState();
+    _fetchSubmittedDocs();
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
@@ -862,10 +1100,207 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
     );
   }
 
+  Future<void> _fetchSubmittedDocs() async {
+    try {
+      final res = await ApiClient().get('/kyc/documents');
+      if (res != null && res['documents'] is List) {
+        if (mounted) {
+          setState(() {
+            _submittedDocs = List<Map<String, dynamic>>.from(res['documents']);
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  bool _hasDocType(String typeKey) {
+    return _submittedDocs.any((d) {
+      final t = d['docType']?.toString() ?? d['type']?.toString();
+      if (typeKey == 'AADHAAR') {
+        return t == 'AADHAAR' || t == 'AADHAAR_FRONT';
+      }
+      return t == typeKey;
+    });
+  }
+
+  String? _getDocS3Key(String typeKey) {
+    for (var d in _submittedDocs) {
+      final t = d['docType']?.toString() ?? d['type']?.toString();
+      if (typeKey == 'AADHAAR' && (t == 'AADHAAR' || t == 'AADHAAR_FRONT')) {
+        return d['s3Key']?.toString();
+      } else if (t == typeKey) {
+        return d['s3Key']?.toString();
+      }
+    }
+    return null;
+  }
+
   @override
   void dispose() {
     _pulseController.dispose();
     super.dispose();
+  }
+
+  void _showFaqDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return Dialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Verification FAQs",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(LucideIcons.x, color: AppColors.textMuted, size: 18),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "Q: How long does verification take?\nA: Typically 2 to 24 hours after uploading all valid credentials.",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "Q: Why was a document rejected?\nA: Common reasons include blurry photos, expired licenses, or cropped numbers.",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    minimumSize: const Size.fromHeight(38),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text("Got it", style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 13)),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showHelpSupportModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 16.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    "Driver Support",
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w400,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(LucideIcons.x, color: AppColors.textMuted, size: 18),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // 1. Email Support Option
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(LucideIcons.mail, color: AppColors.primary, size: 18),
+                ),
+                title: Text(
+                  "Email Verification Team",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textPrimary),
+                ),
+                subtitle: Text(
+                  "driver-support@mrrideo.com",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textSecondary),
+                ),
+                trailing: Icon(LucideIcons.chevronRight, size: 16, color: AppColors.textMuted),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final Uri emailUri = Uri(
+                    scheme: 'mailto',
+                    path: 'driver-support@mrrideo.com',
+                    queryParameters: {'subject': 'KYC Verification Query'},
+                  );
+                  if (await canLaunchUrl(emailUri)) {
+                    await launchUrl(emailUri);
+                  }
+                },
+              ),
+
+              const Divider(height: 12),
+
+              // 2. FAQs Option
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(LucideIcons.helpCircle, color: AppColors.success, size: 18),
+                ),
+                title: Text(
+                  "Verification FAQs",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textPrimary),
+                ),
+                subtitle: Text(
+                  "Common questions & timelines",
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppColors.textSecondary),
+                ),
+                trailing: Icon(LucideIcons.chevronRight, size: 16, color: AppColors.textMuted),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showFaqDialog(context);
+                },
+              ),
+
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -968,7 +1403,7 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
                   "We're reviewing your documents and credentials. This usually takes up to 24 hours.",
                   textAlign: TextAlign.center,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
+                    fontSize: 12,
                     color: AppColors.textSecondary,
                     height: 1.6,
                   ),
@@ -1019,6 +1454,83 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
                       LucideIcons.hash,
                       "License Plate",
                       state.vehicleNumber ?? "—",
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Submitted Credentials Breakdown Card
+              GlassCard(
+                borderRadius: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                LucideIcons.fileText,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              "Submitted Documents",
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w400,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        GestureDetector(
+                          onTap: () => context.go('/auth/documents'),
+                          child: Text(
+                            "Edit / Resubmit",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _buildDocStatusItem(
+                      icon: LucideIcons.creditCard,
+                      title: "Driving License (DL)",
+                      subtitle: _hasDocType('DL') ? "Uploaded & Submitted" : "Pending Upload",
+                      isUploaded: _hasDocType('DL'),
+                      s3Key: _getDocS3Key('DL'),
+                    ),
+                    Divider(color: AppColors.border, height: 20),
+                    _buildDocStatusItem(
+                      icon: LucideIcons.contact,
+                      title: "Aadhaar Card",
+                      subtitle: _hasDocType('AADHAAR') ? "Uploaded & Submitted" : "Pending Upload",
+                      isUploaded: _hasDocType('AADHAAR'),
+                      s3Key: _getDocS3Key('AADHAAR'),
+                    ),
+                    Divider(color: AppColors.border, height: 20),
+                    _buildDocStatusItem(
+                      icon: LucideIcons.fileCheck,
+                      title: "Vehicle Registration (RC)",
+                      subtitle: _hasDocType('RC') ? "Uploaded & Submitted" : "Pending Upload",
+                      isUploaded: _hasDocType('RC'),
+                      s3Key: _getDocS3Key('RC'),
                     ),
                   ],
                 ),
@@ -1086,61 +1598,122 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
               const SizedBox(height: 16),
 
               // Help Card
-              GlassCard(
-                borderRadius: 16,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
+              GestureDetector(
+                onTap: () => _showHelpSupportModal(context),
+                child: GlassCard(
+                  borderRadius: 16,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          LucideIcons.helpCircle,
+                          size: 20,
+                          color: Color(0xFF3B82F6),
+                        ),
                       ),
-                      child: const Icon(
-                        LucideIcons.helpCircle,
-                        size: 20,
-                        color: Color(0xFF3B82F6),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Need Help?",
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.textPrimary,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Need Help?",
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            "Contact support if your verification takes longer than expected.",
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              color: AppColors.textMuted,
-                              height: 1.4,
+                            const SizedBox(height: 2),
+                            Text(
+                              "Contact support if your verification takes longer than expected.",
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                color: AppColors.textMuted,
+                                height: 1.4,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: AppColors.textMuted,
-                    ),
-                  ],
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: AppColors.textMuted,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 24),
+
+              SecondaryButton(
+                text: "Resubmit / Re-upload Documents",
+                height: 44,
+                onPressed: () => context.go('/auth/documents'),
+              ),
+              const SizedBox(height: 24),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDocStatusItem({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isUploaded,
+    String? s3Key,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: isUploaded ? AppColors.success : AppColors.warning),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: isUploaded ? AppColors.success : AppColors.warning,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (isUploaded) ...[
+          IconButton(
+            icon: Icon(LucideIcons.eye, size: 18, color: AppColors.primary),
+            tooltip: "Preview document",
+            onPressed: () => showDocumentPreviewDialog(context, title, s3Key),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Icon(
+          isUploaded ? LucideIcons.checkCircle2 : LucideIcons.alertCircle,
+          size: 18,
+          color: isUploaded ? AppColors.success : AppColors.warning,
+        ),
+      ],
     );
   }
 

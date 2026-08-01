@@ -46,17 +46,28 @@ const trip_1 = require("./modules/trip");
 const notification_1 = require("./modules/notification");
 const matching_1 = require("./modules/matching");
 const errors_1 = require("./shared/errors");
+const error_normalizer_1 = require("./shared/error_normalizer");
 const config_1 = require("./shared/config");
 const redis_1 = require("./shared/redis");
+const prisma_1 = require("./shared/prisma");
 const auth_2 = require("./modules/auth");
+const outbox_relay_1 = require("./modules/notification/outbox/outbox_relay");
+const connection_manager_1 = require("./modules/notification/whatsapp/connection_manager");
+const whatsapp_admin_routes_1 = require("./modules/notification/routes/whatsapp_admin_routes");
 async function createServer() {
     notification_1.PubSubService.initialize();
+    // Initialize WhatsApp Baileys connection and Outbox Relay Worker
+    connection_manager_1.WhatsAppConnectionManager.getInstance().initialize().catch((err) => {
+        logger_1.logger.error({ err }, 'Failed to initialize WhatsApp ConnectionManager on boot');
+    });
+    outbox_relay_1.OutboxRelayWorker.start(3000);
     // Start background matching worker (every 3 seconds)
-    setInterval(() => {
+    const matchingInterval = setInterval(() => {
         matching_1.MatchingService.dispatchPendingTrips().catch((err) => {
             logger_1.logger.error({ err }, 'Error in background dispatchPendingTrips');
         });
     }, 3000);
+    matchingInterval.unref();
     // On startup, clear any stale driver Redis data from before this process started.
     // This prevents ghost drivers (in Redis but no socket in memoryStore) from receiving dispatches.
     try {
@@ -73,23 +84,89 @@ async function createServer() {
     const server = (0, fastify_1.default)({
         logger: false, // Use our custom Pino logger
         bodyLimit: 25 * 1024 * 1024, // 25MB body limit for image uploads
-        keepAliveTimeout: 65000, // 65s keep-alive to outlast proxy timeouts
+        keepAliveTimeout: 60000, // 60s keep-alive
         connectionTimeout: 60000,
     });
-    // Enable CORS
-    await server.register(cors_1.default, {
-        origin: '*',
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    server.server.headersTimeout = 65000; // 65s (headersTimeout > keepAliveTimeout)
+    server.server.requestTimeout = 60000;
+    server.addHook('onClose', async () => {
+        clearInterval(matchingInterval);
+        outbox_relay_1.OutboxRelayWorker.stop();
+        await prisma_1.prisma.$disconnect().catch(() => { });
     });
-    // Enable Rate Limiting if configured
+    // Register OpenAPI / Swagger ProblemDetails schema component
+    server.addSchema({
+        $id: 'ProblemDetails',
+        type: 'object',
+        properties: {
+            type: { type: 'string', example: 'about:blank' },
+            title: { type: 'string', example: 'Too Many Requests' },
+            status: { type: 'integer', example: 429 },
+            detail: { type: 'string', example: 'Rate limit exceeded, retry in 1 minute' },
+            instance: { type: 'string', example: '/api/admin/kyc/pending' },
+            invalidParams: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        name: { type: 'string' },
+                        reason: { type: 'string' },
+                    },
+                },
+            },
+        },
+    });
+    // Incoming HTTP request hook with correlation ID and user tracking
+    server.addHook('onRequest', async (req) => {
+        const userId = req.user?.userId || 'anonymous';
+        logger_1.logger.info({
+            requestId: req.id,
+            userId,
+            method: req.method,
+            url: req.url,
+            ip: req.ip,
+        }, 'Incoming HTTP request');
+    });
+    // Response completion hook
+    server.addHook('onResponse', async (req, reply) => {
+        const userId = req.user?.userId || 'anonymous';
+        logger_1.logger.info({
+            requestId: req.id,
+            userId,
+            method: req.method,
+            url: req.url,
+            status: reply.statusCode,
+            responseTime: reply.elapsedTime,
+        }, 'HTTP response sent');
+    });
+    // Enable CORS with full preflight and header support
+    await server.register(cors_1.default, {
+        origin: true,
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-request-id', 'x-client-version'],
+        exposedHeaders: ['Content-Type', 'Authorization', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after'],
+        credentials: true,
+    });
+    // Enable Rate Limiting with route-specific policies and health exemptions
     if (config_1.config.ENABLE_RATE_LIMIT) {
         await server.register(Promise.resolve().then(() => __importStar(require('@fastify/rate-limit'))), {
             global: true,
-            max: 100, // default limit
-            timeWindow: '1 minute',
             redis: redis_1.redisClient,
+            allowList: (req) => {
+                const url = req.url;
+                return url === '/health' || url === '/api/health' || url.startsWith('/health?') || url.startsWith('/api/health?');
+            },
+            max: (req) => {
+                const url = req.url;
+                if (url.startsWith('/api/admin/'))
+                    return 1000;
+                if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp'))
+                    return 20;
+                return 100;
+            },
+            timeWindow: '1 minute',
             errorResponseBuilder: (request, context) => {
-                return new errors_1.AppError(429, 'Too Many Requests', `Rate limit exceeded, retry in ${context.after} time units`, 'https://errors.mrrideo.com/too-many-requests', request.url).toRFC7807(request.url);
+                return new errors_1.TooManyRequestsError(`Rate limit exceeded, retry in ${context.after} time units`, request.url);
             },
         });
     }
@@ -101,18 +178,29 @@ async function createServer() {
     });
     // Global Error Handler following RFC 7807 problem details specifications
     server.setErrorHandler((error, request, reply) => {
-        logger_1.logger.error(error, `Request failed at ${request.url}`);
-        if (error instanceof errors_1.AppError) {
-            return reply.code(error.statusCode).send(error.toRFC7807(request.url));
+        const problem = (0, error_normalizer_1.normalizeError)(error, request.url);
+        const userId = request.user?.userId || 'anonymous';
+        const logPayload = {
+            requestId: request.id,
+            userId,
+            ip: request.ip,
+            method: request.method,
+            url: request.url,
+            status: problem.status,
+            title: problem.title,
+            detail: problem.detail,
+            responseTime: reply.elapsedTime,
+        };
+        if (problem.status >= 500) {
+            logger_1.logger.error({ ...logPayload, err: error, stack: error.stack }, `Server error handling ${request.url}`);
         }
-        // Default fall-through fallback for unhandled exceptions
-        return reply.code(500).send({
-            type: 'about:blank',
-            title: 'Internal Server Error',
-            status: 500,
-            detail: error.message || 'An unexpected server error occurred',
-            instance: request.url,
-        });
+        else {
+            logger_1.logger.warn(logPayload, `Client operational error handling ${request.url}`);
+        }
+        return reply
+            .code(problem.status)
+            .type('application/problem+json')
+            .send(problem);
     });
     function getGitCommitInfo() {
         let commit = process.env.GIT_COMMIT || '8d7a9f2';
@@ -125,8 +213,8 @@ async function createServer() {
         catch (_) { }
         return { commit, branch };
     }
-    // Health check endpoint with build, environment, branch, and Git commit versioning
-    server.get('/health', async () => {
+    // Health check endpoints with build, environment, branch, and Git commit versioning
+    const healthHandler = async () => {
         const gitInfo = getGitCommitInfo();
         return {
             status: 'healthy',
@@ -140,7 +228,9 @@ async function createServer() {
             buildTime: '2026-07-28T16:10:00Z',
             timestamp: new Date().toISOString(),
         };
-    });
+    };
+    server.get('/health', healthHandler);
+    server.get('/api/health', healthHandler);
     // System endpoint to query active rider locations for simulation script
     server.get('/api/system/rider-locations', async (request, reply) => {
         const locations = [];
@@ -160,6 +250,7 @@ async function createServer() {
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/user_api')))).userApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/driver_api')))).driverApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/admin_ops_routes')))).adminOpsRoutes);
+    await (0, whatsapp_admin_routes_1.registerWhatsAppAdminRoutes)(server);
     // Register Ride Tracking WebSocket handler
     server.route({
         method: 'GET',

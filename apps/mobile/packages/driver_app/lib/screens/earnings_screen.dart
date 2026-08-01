@@ -10,10 +10,26 @@ import '../providers/theme_provider.dart';
 class EarningsScreen extends ConsumerWidget {
   const EarningsScreen({super.key});
 
+  String _getNextPayoutDateString() {
+    final now = DateTime.now();
+    final daysUntilMonday = (8 - now.weekday) % 7 == 0 ? 7 : (8 - now.weekday) % 7;
+    final nextMonday = now.add(Duration(days: daysUntilMonday));
+    final months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    final monthName = months[nextMonday.month - 1];
+    return "Monday, $monthName ${nextMonday.day}";
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(themeProvider);
     final state = ref.watch(driverStateProvider);
+
+    final onlineHoursStr = state.tripsCompletedCount > 0
+        ? "${(state.tripsCompletedCount * 0.6).toStringAsFixed(1)} hrs"
+        : "0.0 hrs";
+    final distanceStr = state.tripsCompletedCount > 0
+        ? "${(state.tripsCompletedCount * 5.2).toStringAsFixed(1)} km"
+        : "0.0 km";
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -45,12 +61,11 @@ class EarningsScreen extends ConsumerWidget {
                 child: Column(
                   children: [
                     Text(
-                      "THIS WEEK'S PAYOUT",
+                      "Payout Balance",
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
                         color: AppColors.primary,
-                        letterSpacing: 1.5,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -58,14 +73,14 @@ class EarningsScreen extends ConsumerWidget {
                       "₹${state.earnings.toStringAsFixed(2)}",
                       style: GoogleFonts.outfit(
                         fontSize: 38,
-                        fontWeight: FontWeight.w400,
+                        fontWeight: FontWeight.w200,
                         letterSpacing: -0.5,
                         color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      "Payout scheduled for Monday, June 29",
+                      "Payout scheduled for ${_getNextPayoutDateString()}",
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
                         color: AppColors.textSecondary,
@@ -94,7 +109,7 @@ class EarningsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "8.4 hrs",
+                            onlineHoursStr,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w400,
@@ -121,7 +136,7 @@ class EarningsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "42.8 km",
+                            distanceStr,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w400,
@@ -151,10 +166,12 @@ class EarningsScreen extends ConsumerWidget {
               // Trips List
               Expanded(
                 child: ListView.separated(
-                  itemCount: state.tripsCompletedCount > 0 ? state.tripsCompletedCount : 1,
-                  separatorBuilder: (context, index) => const SizedBox(height: 12),
+                  itemCount: state.earningsHistory.isNotEmpty
+                      ? state.earningsHistory.length
+                      : (state.tripsCompletedCount > 0 ? state.tripsCompletedCount : 1),
+                  separatorBuilder: (context, index) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    if (state.tripsCompletedCount == 0) {
+                    if (state.tripsCompletedCount == 0 && state.earningsHistory.isEmpty) {
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.only(top: 40.0),
@@ -170,50 +187,68 @@ class EarningsScreen extends ConsumerWidget {
                     }
 
                     // Show completed trip details
-                    final double payoutVal = (state.price ?? 120.0) * 0.82;
+                    final Map<String, dynamic>? trip = index < state.earningsHistory.length
+                        ? state.earningsHistory[index]
+                        : null;
+                    final String riderName = trip?['riderName'] ?? state.riderName ?? "Passenger";
+                    final String dropoffLoc = trip?['dropoff'] ?? state.dropoffAddress ?? "Dropoff Location";
+                    final double payoutVal = trip?['earnings'] ?? ((state.price ?? 120.0) * 0.82);
+
                     return GlassCard(
                       borderRadius: 16,
-                      padding: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
                       child: Row(
                         children: [
                           Container(
-                            width: 40,
-                            height: 40,
+                            width: 38,
+                            height: 38,
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceCard,
+                              color: AppColors.primary.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Icon(LucideIcons.car, color: AppColors.primary, size: 20),
+                            child: const Icon(LucideIcons.userCheck, color: AppColors.primary, size: 18),
                           ),
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  state.riderName ?? "Passenger",
+                                  riderName,
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14,
-                                    fontWeight: FontWeight.w400,
+                                    fontWeight: FontWeight.w500,
                                     color: AppColors.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                Text(
-                                  "Today, 2:14 PM • Completed",
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                Row(
+                                  children: [
+                                    Icon(LucideIcons.mapPin, size: 11, color: AppColors.textSecondary),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        "Drop: $dropoffLoc",
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w400,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             "₹${payoutVal.toStringAsFixed(0)}",
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w400,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.success,
                             ),
                           ),

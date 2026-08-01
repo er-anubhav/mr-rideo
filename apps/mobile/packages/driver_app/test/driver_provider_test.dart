@@ -14,14 +14,20 @@ void main() {
     test('Initial state is correct', () {
       expect(notifier.state.dutyStatus, DriverDutyStatus.offline);
       expect(notifier.state.kycStatus, KycStatus.notStarted);
-      expect(notifier.state.driverLat, 26.8500);
-      expect(notifier.state.driverLng, 80.9400);
+      expect(notifier.state.driverLat, 0.0);
+      expect(notifier.state.driverLng, 0.0);
       expect(notifier.state.earnings, 0.0);
       expect(notifier.state.tripsCompletedCount, 0);
     });
 
     test('KYC flow transitions state correctly', () {
-      notifier.setVehicleDetails("Maruti", "Swift", "UP32-AB-9999");
+      notifier.setVehicleDetails(
+        name: "Vikram",
+        type: "cab",
+        make: "Maruti",
+        model: "Swift",
+        number: "UP32-AB-9999",
+      );
       expect(notifier.state.vehicleMake, "Maruti");
       expect(notifier.state.vehicleModel, "Swift");
       expect(notifier.state.vehicleNumber, "UP32-AB-9999");

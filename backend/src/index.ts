@@ -22,6 +22,14 @@ async function bootstrap() {
   }
 }
 
+process.on('uncaughtException', (error) => {
+  logger.fatal({ err: error, stack: error.stack }, 'UNCAUGHT EXCEPTION DETECTED');
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  logger.fatal({ reason, promise }, 'UNHANDLED REJECTION DETECTED');
+});
+
 // Handle termination signals for clean shutdown
 process.on('SIGTERM', () => {
   logger.info('SIGTERM received. Shutting down gracefully...');

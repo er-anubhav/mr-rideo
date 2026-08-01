@@ -50,23 +50,18 @@ async function verifyJwtMiddleware(request, reply) {
             console.timeEnd(`[TRACE-AUTH-${reqId}-DB] prisma.user.findUnique`);
             console.log(`[TRACE-AUTH-${reqId}-4] DB user query result:`, dbUser ? `Found (role: ${dbUser.role}, status: ${dbUser.status})` : 'Not found');
             if (!dbUser) {
-                console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-                return reply.code(401).send({ status: 'error', code: 'USER_DELETED', message: 'User account has been deleted' });
+                throw new errors_1.UnauthorizedError('User account has been deleted');
             }
             if (dbUser.status === 'SUSPENDED') {
-                console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-                return reply.code(403).send({ status: 'error', code: 'ACCOUNT_SUSPENDED', message: 'Account is suspended by administrator' });
+                throw new errors_1.UnauthorizedError('Account is suspended by administrator');
             }
         }
         request.user = decoded;
-        console.log(`[TRACE-AUTH-${reqId}-5] verifyJwtMiddleware success for user ${decoded?.userId}`);
-        console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
     }
     catch (err) {
-        console.timeEnd(`[TRACE-AUTH-${reqId}] verifyJwtMiddleware TOTAL`);
-        if (err instanceof errors_1.UnauthorizedError) {
-            return reply.code(err.statusCode).send(err.toRFC7807(request.url));
+        if (err instanceof errors_1.AppError) {
+            throw err;
         }
-        return reply.code(401).send({ error: 'Unauthorized' });
+        throw new errors_1.UnauthorizedError(err?.message || 'Unauthorized');
     }
 }

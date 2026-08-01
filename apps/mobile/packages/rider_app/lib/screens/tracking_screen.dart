@@ -1,3 +1,4 @@
+import 'dart:math';
 import '../providers/theme_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,11 +7,24 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
+import 'package:url_launcher/url_launcher.dart';
 import '../providers/ui_state_providers.dart';
 import '../widgets/ola_map_widget.dart';
 
 class TrackingScreen extends ConsumerWidget {
   const TrackingScreen({super.key});
+
+  double _calculateCompassBearing(double startLat, double startLng, double endLat, double endLng) {
+    final lat1 = startLat * pi / 180;
+    final lat2 = endLat * pi / 180;
+    final dLng = (endLng - startLng) * pi / 180;
+
+    final y = sin(dLng) * cos(lat2);
+    final x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng);
+
+    final brng = atan2(y, x);
+    return (brng * 180 / pi + 360) % 360;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,6 +40,7 @@ class TrackingScreen extends ConsumerWidget {
     // Listen for state changes to show notifications or navigate
     ref.listen<BookingState>(bookingProvider, (previous, next) {
       if (next.status == RideBookingStatus.completed) {
+        ScaffoldMessenger.of(context).clearSnackBars();
         context.go('/trip-summary');
       } else if (previous?.status == RideBookingStatus.driverArriving &&
           next.status == RideBookingStatus.inProgress) {
@@ -45,480 +60,492 @@ class TrackingScreen extends ConsumerWidget {
     });
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: Column(
+      body: Stack(
         children: [
-          // 1. Live Tracking Map + SOS Button
-          Expanded(
-            child: Stack(
-              children: [
-                OlaMapWidget(
-                  pickupLat: booking.status == RideBookingStatus.driverArriving
-                      ? (booking.driverStartLat ?? booking.driverLat ?? defaultLat)
-                      : (location.pickupLat ?? defaultLat),
-                  pickupLng: booking.status == RideBookingStatus.driverArriving
-                      ? (booking.driverStartLng ?? booking.driverLng ?? defaultLng)
-                      : (location.pickupLng ?? defaultLng),
-                  destLat: booking.status == RideBookingStatus.driverArriving
-                      ? (location.pickupLat ?? defaultLat)
-                      : (location.destLat ?? defaultLat),
-                  destLng: booking.status == RideBookingStatus.driverArriving
-                      ? (location.pickupLng ?? defaultLng)
-                      : (location.destLng ?? defaultLng),
-                  driverLat: booking.driverLat,
-                  driverLng: booking.driverLng,
-                  isDark: isDark,
-                ),
-                if (booking.webSocketStatus == WebSocketStatus.connectionError)
-                  Positioned(
-                    top: 56,
-                    left: 16,
-                    right: booking.status == RideBookingStatus.inProgress ? 96 : 16,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        color: const Color(0xFF1E1E1E).withValues(alpha: 0.95),
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.wifiOff, color: AppColors.error, size: 20),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    "Connection Issue",
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    "Live tracking disconnected.",
-                                    style: GoogleFonts.plusJakartaSans(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: () {
-                                ref.read(bookingProvider.notifier).retryConnection();
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: Text(
-                                "Retry",
-                                style: GoogleFonts.plusJakartaSans(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (booking.status == RideBookingStatus.inProgress)
-                  Positioned(
-                    top: 56,
-                    right: 16,
-                    child: GestureDetector(
-                      onTap: () => _showSosDialog(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black54,
-                              blurRadius: 8,
-                              offset: Offset(0, 2),
-                            )
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(LucideIcons.alertTriangle, color: Colors.white, size: 16),
-                            const SizedBox(width: 6),
-                            Text(
-                              "SOS",
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          // 1. Live Tracking Map filling entire background
+          Positioned.fill(
+            child: OlaMapWidget(
+              pickupLat: booking.status == RideBookingStatus.driverArriving
+                  ? (booking.driverStartLat ?? booking.driverLat ?? defaultLat)
+                  : (location.pickupLat ?? defaultLat),
+              pickupLng: booking.status == RideBookingStatus.driverArriving
+                  ? (booking.driverStartLng ?? booking.driverLng ?? defaultLng)
+                  : (location.pickupLng ?? defaultLng),
+              destLat: booking.status == RideBookingStatus.driverArriving
+                  ? (location.pickupLat ?? defaultLat)
+                  : (location.destLat ?? defaultLat),
+              destLng: booking.status == RideBookingStatus.driverArriving
+                  ? (location.pickupLng ?? defaultLng)
+                  : (location.destLng ?? defaultLng),
+              driverLat: booking.driverLat,
+              driverLng: booking.driverLng,
+              showPickupMarker: false,
+              showDestMarker: booking.status == RideBookingStatus.inProgress,
+              showUserLocation: true,
+              autoFitBounds: true,
+              lockMap: false,
+              showRoute: booking.status == RideBookingStatus.inProgress || booking.eta != 'Arrived',
+              bearing: booking.status == RideBookingStatus.inProgress
+                  ? _calculateCompassBearing(
+                      location.pickupLat ?? defaultLat,
+                      location.pickupLng ?? defaultLng,
+                      location.destLat ?? defaultLat,
+                      location.destLng ?? defaultLng,
+                    )
+                  : 0.0,
+              tilt: booking.status == RideBookingStatus.inProgress ? 45.0 : 0.0,
+              showLocationButton: false,
+              zoom: booking.status == RideBookingStatus.inProgress ? 17.5 : 16.0,
+              isDark: isDark,
             ),
           ),
-
-          // 2. Bottom sliding drawer card showing details
-          Container(
-            padding: const EdgeInsets.only(left: 20, right: 20, top: 24, bottom: 32),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(24),
-                topRight: Radius.circular(24),
-              ),
-              border: Border(
-                top: BorderSide(color: AppColors.border, width: 1),
+          if (booking.webSocketStatus == WebSocketStatus.connecting ||
+              booking.webSocketStatus == WebSocketStatus.connectionError)
+            Positioned(
+              bottom: 140,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: GestureDetector(
+                  onTap: () {
+                    if (booking.webSocketStatus == WebSocketStatus.connectionError) {
+                      ref.read(bookingProvider.notifier).retryConnection();
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: booking.webSocketStatus == WebSocketStatus.connectionError
+                          ? AppColors.error.withValues(alpha: 0.9)
+                          : const Color(0xFF1E293B).withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: booking.webSocketStatus == WebSocketStatus.connectionError
+                            ? AppColors.error
+                            : AppColors.primary.withValues(alpha: 0.5),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (booking.webSocketStatus == WebSocketStatus.connecting)
+                          const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          const Icon(LucideIcons.wifiOff, color: Colors.white, size: 14),
+                        const SizedBox(width: 8),
+                        Text(
+                          booking.webSocketStatus == WebSocketStatus.connecting
+                              ? "Connecting..."
+                              : "Reconnecting • Tap to retry",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Ride status pill badge
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: booking.status == RideBookingStatus.driverArriving
-                            ? AppColors.primary.withValues(alpha: 0.12)
-                            : AppColors.success.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        booking.status == RideBookingStatus.driverArriving
-                            ? "CAPTAIN ARRIVING"
-                            : "TRIP IN PROGRESS",
+          if (booking.status == RideBookingStatus.inProgress)
+            Positioned(
+              top: 56,
+              right: 16,
+              child: GestureDetector(
+                onTap: () => _showSosDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.error,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black54,
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      )
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.alertTriangle, color: Colors.white, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        "SOS",
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: booking.status == RideBookingStatus.driverArriving
-                              ? AppColors.textPrimary
-                              : AppColors.success,
+                          fontSize: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // 2. Bottom sliding drawer card floating above navbar
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              bottom: true,
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 20,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                  border: Border.all(color: AppColors.border.withValues(alpha: 0.8), width: 1),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Drag handle pill
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.textMuted.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                    if (booking.webSocketStatus == WebSocketStatus.connectionError) ...[
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () {
-                          ref.read(bookingProvider.notifier).retryConnection();
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.error.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-                          ),
+                    const SizedBox(height: 12),
+
+                    // Top Row: Status Tag + ETA + OTP PIN Badge
+                    Row(
+                      children: [
+                        // Status & ETA Indicator
+                        Expanded(
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(LucideIcons.wifiOff, color: AppColors.error, size: 12),
-                              const SizedBox(width: 6),
-                              Text(
-                                "CONNECTION ERROR - RETRY",
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.error,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (booking.webSocketStatus == WebSocketStatus.connecting) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 10,
-                              height: 10,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 1.5,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.amber),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              "CONNECTING...",
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.amber,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // ETA & Trip Info Summary
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            booking.status == RideBookingStatus.driverArriving
-                                ? "Arriving in"
-                                : "Arriving at destination in",
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            booking.eta ?? "5 min",
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 28,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Driver code PIN (only visible during pickup phase)
-                    if (booking.status == RideBookingStatus.driverArriving)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              "START CODE",
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              booking.otp ?? "0000",
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 20,
-                                color: AppColors.textPrimary,
-                                letterSpacing: 2,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // Divider
-                Container(
-                  height: 1,
-                  color: AppColors.border,
-                ),
-                const SizedBox(height: 20),
-
-                // Captain Details Card
-                Row(
-                  children: [
-                    Container(
-                      width: 50,
-                      height: 50,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        image: DecorationImage(
-                          image: NetworkImage("https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80"),
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            booking.driverName ?? "Captain",
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              const Icon(Icons.star, color: Colors.amber, size: 14),
-                              const SizedBox(width: 4),
-                              Text(
-                                "4.8",
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
                               Container(
-                                width: 4,
-                                height: 4,
-                                decoration: BoxDecoration(color: AppColors.textMuted, shape: BoxShape.circle),
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: booking.status == RideBookingStatus.driverArriving
+                                      ? const Color(0xFF10B981)
+                                      : AppColors.primary,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (booking.status == RideBookingStatus.driverArriving
+                                              ? const Color(0xFF10B981)
+                                              : AppColors.primary)
+                                          .withValues(alpha: 0.4),
+                                      blurRadius: 6,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
+                              const SizedBox(width: 10),
+                              Flexible(
                                 child: Text(
-                                  booking.vehicleModel ?? "Bajaj Pulsar 150",
+                                  booking.status == RideBookingStatus.driverArriving
+                                      ? ((booking.eta != null && booking.eta!.toLowerCase().contains("arrived"))
+                                          ? "Captain Arrived"
+                                          : "Arriving in ${booking.eta ?? '5 min'}")
+                                      : "On the Way • ETA ${booking.eta ?? '15 min'}",
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w400,
+                                    color: AppColors.textPrimary,
                                   ),
-                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ],
                           ),
+                        ),
+                        // OTP Badge: "PIN" + [ 4892 ]
+                        if (booking.status == RideBookingStatus.driverArriving) ...[
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "PIN",
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w400,
+                                  color: AppColors.textSecondary,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: Colors.amber.shade700, width: 1.2),
+                                ),
+                                child: Text(
+                                  booking.otp ?? "",
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.amber.shade900,
+                                    letterSpacing: 2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                    // Vehicle plate code card
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        booking.vehicleNumber ?? "UP 32 AA 0000",
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
 
-                // Call / Message shortcuts row
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        side: BorderSide(color: AppColors.border),
-                        shape: const StadiumBorder(),
-                        backgroundColor: Colors.transparent,
-                        foregroundColor: AppColors.textPrimary,
-                      ).button(
-                        onPressed: () {},
+                    // Destination snippet banner when ride is in progress
+                    if (booking.status == RideBookingStatus.inProgress && location.destinationAddress.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border.withValues(alpha: 0.4)),
+                        ),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(LucideIcons.phone, size: 16),
+                            Icon(LucideIcons.navigation, size: 15, color: AppColors.primary),
                             const SizedBox(width: 8),
-                            Flexible(
+                            Expanded(
                               child: Text(
-                                "Call Captain",
-                                style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                                "Heading to: ${location.destinationAddress}",
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w400,
+                                  color: AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {},
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(50),
-                          backgroundColor: AppColors.primary,
+                    ],
+
+                    const SizedBox(height: 14),
+
+                    // Captain & Vehicle Row + Circular Action Buttons
+                    Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
+                            image: (booking.driverPhoto != null &&
+                                    booking.driverPhoto!.isNotEmpty &&
+                                    booking.driverPhoto!.startsWith("http"))
+                                ? DecorationImage(
+                                    image: NetworkImage(booking.driverPhoto!),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: (booking.driverPhoto == null ||
+                                  booking.driverPhoto!.isEmpty ||
+                                  !booking.driverPhoto!.startsWith("http"))
+                              ? Icon(
+                                  LucideIcons.user,
+                                  color: AppColors.primary,
+                                  size: 24,
+                                )
+                              : null,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(LucideIcons.messageSquare, size: 16, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                "Message",
-                                style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    booking.driverName ?? "Captain",
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                                  Text(
+                                    "4.9",
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                "${booking.vehicleModel ?? 'Bajaj Pulsar'} • ${booking.vehicleNumber ?? 'UP 32 AA 0000'}",
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                            ],
+                          ),
+                        ),
+
+                        // Circular Action Buttons Row: Call | SMS | Cancel
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _makePhoneCall(booking.driverPhone ?? "+919876543210"),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(LucideIcons.phone, size: 19, color: Color(0xFF10B981)),
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _sendSms(booking.driverPhone ?? "+919876543210"),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(LucideIcons.messageSquare, size: 19, color: AppColors.primary),
+                              ),
+                            ),
+                            if (booking.status == RideBookingStatus.driverArriving) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _showCancelDialog(context, ref),
+                                child: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.error.withValues(alpha: 0.15),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(LucideIcons.x, size: 19, color: AppColors.error),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
 
-                // Cancel ride option — only visible during driverArriving phase
-                if (booking.status == RideBookingStatus.driverArriving) ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () => _showCancelDialog(context, ref),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        minimumSize: const Size.fromHeight(44),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                    // Fare & Payment Info Footer Row
+                    if (booking.price != null && booking.price! > 0) ...[
+                      const SizedBox(height: 12),
+                      Divider(color: AppColors.border.withValues(alpha: 0.4), height: 1),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Icon(LucideIcons.xCircle, size: 16),
-                          const SizedBox(width: 8),
+                          Row(
+                            children: [
+                              Icon(LucideIcons.creditCard, size: 15, color: AppColors.textSecondary),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Payment • Cash / UPI",
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                           Text(
-                            "Cancel Ride",
-                            style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                            "₹${booking.price!.toStringAsFixed(2)}",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _makePhoneCall(String phoneNumber) async {
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
+    final numStr = cleanPhone.isNotEmpty ? cleanPhone : '+919876543210';
+    final Uri launchUri = Uri.parse('tel:$numStr');
+    try {
+      final launched = await launchUrl(launchUri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        await launchUrl(launchUri);
+      }
+    } catch (e) {
+      debugPrint("Error launching phone dialer: $e");
+    }
+  }
+
+  Future<void> _sendSms(String phoneNumber) async {
+    final cleanPhone = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
+    final numStr = cleanPhone.isNotEmpty ? cleanPhone : '+919876543210';
+    final Uri launchUri = Uri.parse('sms:$numStr');
+    try {
+      final launched = await launchUrl(launchUri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        await launchUrl(launchUri);
+      }
+    } catch (e) {
+      debugPrint("Error launching SMS: $e");
+    }
   }
 
   void _showSosDialog(BuildContext context) {
@@ -567,11 +594,12 @@ class TrackingScreen extends ConsumerWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
               minimumSize: const Size(120, 44),
             ),
             child: Text(
               "Trigger SOS",
-              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+              style: GoogleFonts.plusJakartaSans(color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -631,23 +659,17 @@ class TrackingScreen extends ConsumerWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
               minimumSize: const Size(120, 44),
             ),
             child: Text(
               "Cancel Ride",
-              style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary),
+              style: GoogleFonts.plusJakartaSans(color: Colors.white),
             ),
           ),
         ],
       ),
     );
-  }
-}
-
-// Extends button helper
-extension on ButtonStyle {
-  Widget button({required VoidCallback onPressed, required Widget child}) {
-    return OutlinedButton(onPressed: onPressed, style: this, child: child);
   }
 }
 

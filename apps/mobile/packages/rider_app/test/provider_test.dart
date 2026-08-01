@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rider_app/providers/ui_state_providers.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
   group('UserProfileNotifier Tests', () {
     test('initial state is correct', () {
       final container = ProviderContainer();
@@ -258,6 +262,49 @@ void main() {
       expect(afterHistory.length, beforeCount + 1);
       expect(afterHistory.first['vehicle'], 'Mr. Rideo Bike');
       expect(afterHistory.first['price'], 120.0);
+    });
+
+    test('sequential ride lifecycle transitions correctly for second ride', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      // --- RIDE 1 ---
+      container.read(bookingProvider.notifier).startSearch(
+        vehicleName: "Mr. Rideo Bike",
+        driverArrivalEta: "2 min",
+        tripDurationEta: "10 min",
+        price: 100.0,
+      );
+      container.read(bookingProvider.notifier).matchDriver();
+      expect(container.read(bookingProvider).status, RideBookingStatus.driverArriving);
+
+      container.read(bookingProvider.notifier).startRide();
+      expect(container.read(bookingProvider).status, RideBookingStatus.inProgress);
+
+      container.read(bookingProvider.notifier).completeRide();
+      expect(container.read(bookingProvider).status, RideBookingStatus.completed);
+
+      // Reset for Ride 2 (simulating rider clicking Done on trip summary)
+      container.read(bookingProvider.notifier).reset();
+      expect(container.read(bookingProvider).status, RideBookingStatus.idle);
+
+      // --- RIDE 2 ---
+      container.read(bookingProvider.notifier).startSearch(
+        vehicleName: "Mr. Rideo Cab",
+        driverArrivalEta: "3 min",
+        tripDurationEta: "15 min",
+        price: 250.0,
+      );
+      expect(container.read(bookingProvider).status, RideBookingStatus.searching);
+
+      container.read(bookingProvider.notifier).matchDriver();
+      expect(container.read(bookingProvider).status, RideBookingStatus.driverArriving);
+
+      container.read(bookingProvider.notifier).startRide();
+      expect(container.read(bookingProvider).status, RideBookingStatus.inProgress);
+
+      container.read(bookingProvider.notifier).completeRide();
+      expect(container.read(bookingProvider).status, RideBookingStatus.completed);
     });
   });
 }

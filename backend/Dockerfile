@@ -45,6 +45,7 @@ RUN chmod +x ./matching-engine/matching-engine
 # Set production environment variables
 ENV NODE_ENV=production
 ENV PORT=8080
+ENV PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine-linux-musl-openssl-3.0.x.so.node
 
 EXPOSE 8080
 

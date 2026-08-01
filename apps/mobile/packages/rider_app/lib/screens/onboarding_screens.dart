@@ -14,14 +14,14 @@ import 'package:shared/shared.dart';
 import '../providers/ui_state_providers.dart';
 
 // 1. Splash Screen
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
 
@@ -46,7 +46,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     FlutterNativeSplash.remove();
     if (!mounted) return;
     if (token != null && token.isNotEmpty) {
-      context.go('/home');
+      final activeStatus = await ref.read(bookingProvider.notifier).checkActiveTrip();
+      if (!mounted) return;
+      if (activeStatus == RideBookingStatus.searching) {
+        context.go('/searching-driver');
+      } else if (activeStatus == RideBookingStatus.driverArriving || activeStatus == RideBookingStatus.inProgress) {
+        context.go('/tracking');
+      } else {
+        context.go('/home');
+      }
     } else {
       context.go('/auth/phone');
     }

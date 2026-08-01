@@ -33,6 +33,13 @@ class OlaMapWidget extends StatefulWidget {
   final bool showLocationButton;
   final double? locationButtonBottom;
   final double? locationButtonTop;
+  final bool showPickupMarker;
+  final bool showDestMarker;
+  final bool autoFitBounds;
+  final bool lockMap;
+  final bool showRoute;
+  final double bearing;
+  final double tilt;
   final List<NearbyDriver>? nearbyDrivers;
 
   const OlaMapWidget({
@@ -47,8 +54,15 @@ class OlaMapWidget extends StatefulWidget {
     this.driverLng,
     this.nearbyDrivers,
     this.zoom = 15.0,
+    this.bearing = 0.0,
+    this.tilt = 0.0,
     this.isDark = false,
     this.showUserLocation = true,
+    this.showPickupMarker = true,
+    this.showDestMarker = true,
+    this.autoFitBounds = false,
+    this.lockMap = false,
+    this.showRoute = true,
     this.showLocationButton = true,
     this.locationButtonBottom,
     this.locationButtonTop,
@@ -67,6 +81,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   final Map<String, Symbol> _nearbySymbols = {};
   Line? _routeLine;
   bool _styleLoaded = false;
+  bool _hasFittedBounds = false;
 
   String? _resolvedStyleString;
   bool _loadingStyle = true;
@@ -93,7 +108,8 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     if (widget.isDark != oldWidget.isDark) {
       _loadStyle();
     } else if (_controller != null && _styleLoaded) {
-      if ((widget.centerLat != oldWidget.centerLat || widget.centerLng != oldWidget.centerLng) &&
+      if (widget.autoFitBounds &&
+          (widget.centerLat != oldWidget.centerLat || widget.centerLng != oldWidget.centerLng) &&
           widget.centerLat != null && widget.centerLng != null) {
         _controller!.animateCamera(CameraUpdate.newLatLngZoom(
           LatLng(widget.centerLat!, widget.centerLng!),
@@ -259,9 +275,79 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         isSquare: true,
       );
       await ctrl.addImage('custom_dest_img', destBytes);
+
+      final driverBytes = await _createDriverVehicleMarkerBitmap();
+      await ctrl.addImage('custom_driver_img', driverBytes);
+
+      final userBytes = await _createUserMarkerBitmap();
+      await ctrl.addImage('custom_user_img', userBytes);
     } catch (e) {
       debugPrint('Error adding custom marker images: $e');
     }
+  }
+
+  Future<Uint8List> _createDriverVehicleMarkerBitmap() async {
+    final pictureRecorder = ui.PictureRecorder();
+    final canvas = Canvas(pictureRecorder);
+    const size = Size(60, 60);
+
+    // 1. Outer glow
+    final shadowPaint = Paint()
+      ..color = const Color(0x556D0FA5)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+    canvas.drawCircle(const Offset(30, 30), 24, shadowPaint);
+
+    // 2. Outer circle
+    final outerRing = Paint()
+      ..color = const Color(0xFF6D0FA5)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(30, 30), 20, outerRing);
+
+    // 3. Inner white circle
+    final innerCircle = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(30, 30), 14, innerCircle);
+
+    // 4. Center Cab/Vehicle Purple Dot
+    final centerDot = Paint()
+      ..color = const Color(0xFF6D0FA5)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(30, 30), 8, centerDot);
+
+    final picture = pictureRecorder.endRecording();
+    final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
+  }
+
+  Future<Uint8List> _createUserMarkerBitmap() async {
+    final pictureRecorder = ui.PictureRecorder();
+    final canvas = Canvas(pictureRecorder);
+    const size = Size(50, 50);
+
+    // Outer pulse ring
+    final outerPulse = Paint()
+      ..color = const Color(0x332563EB)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(25, 25), 20, outerPulse);
+
+    // White border
+    final whiteBorder = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(25, 25), 12, whiteBorder);
+
+    // Blue user center dot
+    final blueDot = Paint()
+      ..color = const Color(0xFF2563EB)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(25, 25), 8, blueDot);
+
+    final picture = pictureRecorder.endRecording();
+    final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData!.buffer.asUint8List();
   }
 
   Future<Uint8List> _createCustomMarkerBitmap({
@@ -359,6 +445,13 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   Future<void> _syncPickupMarker(MapLibreMapController ctrl) async {
+    if (!widget.showPickupMarker) {
+      if (_pickupSymbol != null) {
+        await ctrl.removeSymbol(_pickupSymbol!);
+        _pickupSymbol = null;
+      }
+      return;
+    }
     final lat = widget.pickupLat;
     final lng = widget.pickupLng;
     if (lat == null || lng == null) return;
@@ -377,6 +470,13 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   Future<void> _syncDestMarker(MapLibreMapController ctrl) async {
+    if (!widget.showDestMarker) {
+      if (_destSymbol != null) {
+        await ctrl.removeSymbol(_destSymbol!);
+        _destSymbol = null;
+      }
+      return;
+    }
     final lat = widget.destLat;
     final lng = widget.destLng;
     if (lat == null || lng == null) return;
@@ -395,8 +495,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   Future<void> _syncUserMarker(MapLibreMapController ctrl) async {
-    // If pickupLat is set or showUserLocation is false, don't show default user pin
-    if (widget.pickupLat != null || !widget.showUserLocation) {
+    if (!widget.showUserLocation) {
       if (_userSymbol != null) {
         await ctrl.removeSymbol(_userSymbol!);
         _userSymbol = null;
@@ -404,41 +503,50 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       return;
     }
 
-    final lat = widget.centerLat;
-    final lng = widget.centerLng;
+    final lat = widget.centerLat ?? widget.pickupLat;
+    final lng = widget.centerLng ?? widget.pickupLng;
     if (lat == null || lng == null) return;
     final pos = LatLng(lat, lng);
 
     if (_userSymbol == null) {
       _userSymbol = await ctrl.addSymbol(SymbolOptions(
         geometry: pos,
-        iconImage: 'default_marker',
-        iconColor: '#7C3AED',
+        iconImage: 'custom_user_img',
         iconSize: 1.0,
-        iconAnchor: 'bottom',
+        iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_userSymbol!, SymbolOptions(geometry: pos));
+      await ctrl.updateSymbol(_userSymbol!, SymbolOptions(
+        geometry: pos,
+        iconImage: 'custom_user_img',
+      ));
     }
-    ctrl.animateCamera(CameraUpdate.newLatLng(pos));
   }
 
   Future<void> _syncDriverMarker(MapLibreMapController ctrl) async {
     final lat = widget.driverLat;
     final lng = widget.driverLng;
-    if (lat == null || lng == null) return;
+    if (lat == null || lng == null) {
+      if (_driverSymbol != null) {
+        await ctrl.removeSymbol(_driverSymbol!);
+        _driverSymbol = null;
+      }
+      return;
+    }
     final pos = LatLng(lat, lng);
 
     if (_driverSymbol == null) {
       _driverSymbol = await ctrl.addSymbol(SymbolOptions(
         geometry: pos,
-        iconImage: 'default_marker',
-        iconColor: '#6D0FA5',
-        iconSize: 1.2,
-        iconAnchor: 'bottom',
+        iconImage: 'custom_driver_img',
+        iconSize: 1.0,
+        iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(geometry: pos));
+      await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(
+        geometry: pos,
+        iconImage: 'custom_driver_img',
+      ));
     }
   }
 
@@ -458,28 +566,18 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     // Add/update
     for (final d in drivers) {
       final pos = LatLng(d.lat, d.lng);
-      final vType = d.vehicleType.toLowerCase();
-      String color = '#F59E0B'; // default yellow for Bike
-      if (vType.contains('bike') || vType == 'moto') {
-        color = '#F59E0B'; // Yellow/Orange for Bike
-      } else if (vType.contains('auto')) {
-        color = '#10B981'; // Emerald Green for Auto
-      } else {
-        color = '#7C3AED'; // Signature Purple for Cabs / XL
-      }
 
       if (_nearbySymbols.containsKey(d.id)) {
         await ctrl.updateSymbol(_nearbySymbols[d.id]!, SymbolOptions(
           geometry: pos,
-          iconColor: color,
+          iconImage: 'custom_driver_img',
         ));
       } else {
         final sym = await ctrl.addSymbol(SymbolOptions(
           geometry: pos,
-          iconImage: 'default_marker',
-          iconColor: color,
-          iconSize: 1.2,
-          iconAnchor: 'bottom',
+          iconImage: 'custom_driver_img',
+          iconSize: 0.8,
+          iconAnchor: 'center',
         ));
         _nearbySymbols[d.id] = sym;
       }
@@ -487,11 +585,30 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   Future<void> _syncRoute(MapLibreMapController ctrl) async {
+    if (!widget.showRoute) {
+      if (_routeLine != null) {
+        await ctrl.removeLine(_routeLine!);
+        _routeLine = null;
+      }
+      return;
+    }
+
     final pLat = widget.pickupLat;
     final pLng = widget.pickupLng;
     final dLat = widget.destLat;
     final dLng = widget.destLng;
     if (pLat == null || pLng == null || dLat == null || dLng == null) return;
+
+    // Check distance: if origin & destination are very close (< 50m / 0.0005 deg), clear line & return
+    final latDiff = (pLat - dLat).abs();
+    final lngDiff = (pLng - dLng).abs();
+    if (latDiff < 0.0005 && lngDiff < 0.0005) {
+      if (_routeLine != null) {
+        await ctrl.removeLine(_routeLine!);
+        _routeLine = null;
+      }
+      return;
+    }
 
     // Fetch route from OlaMaps Directions API
     try {
@@ -527,18 +644,36 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       lineOpacity: 0.9,
     ));
 
-    // Fit bounds
-    if (coords.length >= 2) {
+    // Fit bounds only if autoFitBounds is enabled AND hasn't been fitted yet
+    if (widget.autoFitBounds && !_hasFittedBounds && coords.length >= 2) {
+      _hasFittedBounds = true;
       double minLat = coords.map((c) => c.latitude).reduce(min);
       double maxLat = coords.map((c) => c.latitude).reduce(max);
       double minLng = coords.map((c) => c.longitude).reduce(min);
       double maxLng = coords.map((c) => c.longitude).reduce(max);
+
+      // Ensure minimum bounding box size so the map does NOT zoom in super close
+      const minExtent = 0.018; // ~2km city view minimum
+      final latDiff = maxLat - minLat;
+      final lngDiff = maxLng - minLng;
+
+      if (latDiff < minExtent) {
+        final centerLat = (minLat + maxLat) / 2;
+        minLat = centerLat - minExtent / 2;
+        maxLat = centerLat + minExtent / 2;
+      }
+      if (lngDiff < minExtent) {
+        final centerLng = (minLng + maxLng) / 2;
+        minLng = centerLng - minExtent / 2;
+        maxLng = centerLng + minExtent / 2;
+      }
+
       await ctrl.animateCamera(CameraUpdate.newLatLngBounds(
         LatLngBounds(
           southwest: LatLng(minLat, minLng),
           northeast: LatLng(maxLat, maxLng),
         ),
-        left: 50, top: 70, right: 50, bottom: 100,
+        left: 60, top: 80, right: 60, bottom: 140,
       ));
     }
   }
@@ -609,6 +744,8 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
           initialCameraPosition: CameraPosition(
             target: _initialCenter,
             zoom: widget.zoom,
+            bearing: widget.bearing,
+            tilt: widget.tilt,
           ),
           onMapCreated: _onMapCreated,
           onStyleLoadedCallback: _onStyleLoaded,
@@ -617,6 +754,8 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
           myLocationTrackingMode: MyLocationTrackingMode.none,
           trackCameraPosition: false,
           compassEnabled: false,
+          scrollGesturesEnabled: !widget.lockMap,
+          zoomGesturesEnabled: !widget.lockMap,
           rotateGesturesEnabled: false,
           tiltGesturesEnabled: false,
           logoViewMargins: const Point(-200, -200), // hide logo

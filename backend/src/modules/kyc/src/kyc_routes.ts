@@ -167,23 +167,34 @@ export async function kycRoutes(server: FastifyInstance) {
     return user;
   };
 
-  server.get('/api/admin/kyc/pending', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.get('/api/admin/kyc/pending', async (request, reply) => {
+    console.log("ROUTE-1");
+
     try {
       requireAdmin(request);
 
-      const { status = 'PENDING', page = 1, limit = 10 } = request.query as any;
-      const result = await KycService.getPendingApprovals(String(status), Number(page), Number(limit));
+      console.log("ROUTE-2");
 
-      return reply.code(200).send({
-        status: 'success',
+      const { status = "PENDING", page = 1, limit = 10 } =
+        request.query as any;
+
+      console.log("ROUTE-3");
+
+      const result = await KycService.getPendingApprovals(
+        String(status),
+        Number(page),
+        Number(limit),
+      );
+
+      console.log("ROUTE-4");
+
+      reply.send({
+        status: "success",
         data: result,
       });
-    } catch (err: any) {
-      logger.error(err, 'Error fetching pending KYC approvals');
-      if (err.message === 'Admin access required') {
-        return reply.code(403).send({ error: err.message });
-      }
-      return reply.code(500).send({ error: err.message });
+    } catch (e) {
+      console.error("KYC-ERR", e);
+      throw e;
     }
   });
 

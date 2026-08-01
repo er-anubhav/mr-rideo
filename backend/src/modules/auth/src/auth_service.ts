@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../../../shared/config';
 import { UnauthorizedError, TooManyRequestsError, BadRequestError } from '../../../shared/errors';
 import { prisma } from '../../../shared/prisma';
+import { logger } from '../../../shared/logger';
 import { SmsService } from './sms_service';
 
 export interface UserPayload {
@@ -56,8 +57,20 @@ export class AuthService {
       },
     });
 
-    // 5. Send via Fast2SMS
+    // 5. Send via Fast2SMS (SMS Channel)
     await SmsService.sendOtp(phone, otp);
+
+    // 6. Write OtpVerification domain event to Outbox for WhatsApp delivery
+    await prisma.outboxEvent.create({
+      data: {
+        eventType: 'OtpVerification',
+        eventVersion: 'v1',
+        payload: {
+          phone,
+          otp,
+        },
+      },
+    }).catch(err => logger.error({ err, phone }, 'Failed to insert OtpVerification outbox event'));
 
     return otp;
   }

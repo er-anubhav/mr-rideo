@@ -36,7 +36,7 @@ class WsService {
         return '$scheme://${uri.host}$portStr/ws';
       }
     } catch (_) {}
-    return 'ws://222.167.207.239:8080/ws';
+    return 'wss://222.167.207.239.nip.io/ws';
   }
 
   Future<void> connect() async {

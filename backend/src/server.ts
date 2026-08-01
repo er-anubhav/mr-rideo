@@ -6,20 +6,33 @@ import { authRoutes } from './modules/auth';
 import { tripRoutes } from './modules/trip';
 import { handleWebSocketConnection, activeRiderSubscriptions, PubSubService } from './modules/notification';
 import { MatchingService } from './modules/matching';
-import { AppError } from './shared/errors';
+import { AppError, TooManyRequestsError } from './shared/errors';
+import { normalizeError } from './shared/error_normalizer';
 import { config } from './shared/config';
 import { redisClient } from './shared/redis';
+import { prisma } from './shared/prisma';
 import { verifyJwtMiddleware } from './modules/auth';
+
+import { OutboxRelayWorker } from './modules/notification/outbox/outbox_relay';
+import { WhatsAppConnectionManager } from './modules/notification/whatsapp/connection_manager';
+import { registerWhatsAppAdminRoutes } from './modules/notification/routes/whatsapp_admin_routes';
 
 export async function createServer() {
   PubSubService.initialize();
 
+  // Initialize WhatsApp Baileys connection and Outbox Relay Worker
+  WhatsAppConnectionManager.getInstance().initialize().catch((err) => {
+    logger.error({ err }, 'Failed to initialize WhatsApp ConnectionManager on boot');
+  });
+  OutboxRelayWorker.start(3000);
+
   // Start background matching worker (every 3 seconds)
-  setInterval(() => {
+  const matchingInterval = setInterval(() => {
     MatchingService.dispatchPendingTrips().catch((err) => {
       logger.error({ err }, 'Error in background dispatchPendingTrips');
     });
   }, 3000);
+  matchingInterval.unref();
 
   // On startup, clear any stale driver Redis data from before this process started.
   // This prevents ghost drivers (in Redis but no socket in memoryStore) from receiving dispatches.
@@ -37,31 +50,97 @@ export async function createServer() {
   const server = Fastify({
     logger: false, // Use our custom Pino logger
     bodyLimit: 25 * 1024 * 1024, // 25MB body limit for image uploads
-    keepAliveTimeout: 65000, // 65s keep-alive to outlast proxy timeouts
+    keepAliveTimeout: 60000, // 60s keep-alive
     connectionTimeout: 60000,
   });
 
-  // Enable CORS
-  await server.register(cors, {
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  server.server.headersTimeout = 65000; // 65s (headersTimeout > keepAliveTimeout)
+  server.server.requestTimeout = 60000;
+
+  server.addHook('onClose', async () => {
+    clearInterval(matchingInterval);
+    OutboxRelayWorker.stop();
+    await prisma.$disconnect().catch(() => {});
   });
 
-  // Enable Rate Limiting if configured
+  // Register OpenAPI / Swagger ProblemDetails schema component
+  server.addSchema({
+    $id: 'ProblemDetails',
+    type: 'object',
+    properties: {
+      type: { type: 'string', example: 'about:blank' },
+      title: { type: 'string', example: 'Too Many Requests' },
+      status: { type: 'integer', example: 429 },
+      detail: { type: 'string', example: 'Rate limit exceeded, retry in 1 minute' },
+      instance: { type: 'string', example: '/api/admin/kyc/pending' },
+      invalidParams: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            reason: { type: 'string' },
+          },
+        },
+      },
+    },
+  });
+
+  // Incoming HTTP request hook with correlation ID and user tracking
+  server.addHook('onRequest', async (req) => {
+    const userId = (req as any).user?.userId || 'anonymous';
+    logger.info({
+      requestId: req.id,
+      userId,
+      method: req.method,
+      url: req.url,
+      ip: req.ip,
+    }, 'Incoming HTTP request');
+  });
+
+  // Response completion hook
+  server.addHook('onResponse', async (req, reply) => {
+    const userId = (req as any).user?.userId || 'anonymous';
+    logger.info({
+      requestId: req.id,
+      userId,
+      method: req.method,
+      url: req.url,
+      status: reply.statusCode,
+      responseTime: reply.elapsedTime,
+    }, 'HTTP response sent');
+  });
+
+  // Enable CORS with full preflight and header support
+  await server.register(cors, {
+    origin: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-request-id', 'x-client-version'],
+    exposedHeaders: ['Content-Type', 'Authorization', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after'],
+    credentials: true,
+  });
+
+  // Enable Rate Limiting with route-specific policies and health exemptions
   if (config.ENABLE_RATE_LIMIT) {
     await server.register(import('@fastify/rate-limit'), {
       global: true,
-      max: 100, // default limit
-      timeWindow: '1 minute',
       redis: redisClient,
+      allowList: (req) => {
+        const url = req.url;
+        return url === '/health' || url === '/api/health' || url.startsWith('/health?') || url.startsWith('/api/health?');
+      },
+      max: (req) => {
+        const url = req.url;
+        if (url.startsWith('/api/admin/')) return 1000;
+        if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp')) return 20;
+        return 100;
+      },
+      timeWindow: '1 minute',
       errorResponseBuilder: (request, context) => {
-        return new AppError(
-          429,
-          'Too Many Requests',
+        return new TooManyRequestsError(
           `Rate limit exceeded, retry in ${context.after} time units`,
-          'https://errors.mrrideo.com/too-many-requests',
           request.url
-        ).toRFC7807(request.url);
+        );
       },
     });
   }
@@ -74,21 +153,32 @@ export async function createServer() {
   });
 
   // Global Error Handler following RFC 7807 problem details specifications
-  server.setErrorHandler((error, request, reply) => {
-    logger.error(error, `Request failed at ${request.url}`);
+  server.setErrorHandler((error: any, request, reply) => {
+    const problem = normalizeError(error, request.url);
+    const userId = (request as any).user?.userId || 'anonymous';
 
-    if (error instanceof AppError) {
-      return reply.code(error.statusCode).send(error.toRFC7807(request.url));
+    const logPayload = {
+      requestId: request.id,
+      userId,
+      ip: request.ip,
+      method: request.method,
+      url: request.url,
+      status: problem.status,
+      title: problem.title,
+      detail: problem.detail,
+      responseTime: reply.elapsedTime,
+    };
+
+    if (problem.status >= 500) {
+      logger.error({ ...logPayload, err: error, stack: error.stack }, `Server error handling ${request.url}`);
+    } else {
+      logger.warn(logPayload, `Client operational error handling ${request.url}`);
     }
 
-    // Default fall-through fallback for unhandled exceptions
-    return reply.code(500).send({
-      type: 'about:blank',
-      title: 'Internal Server Error',
-      status: 500,
-      detail: error.message || 'An unexpected server error occurred',
-      instance: request.url,
-    });
+    return reply
+      .code(problem.status)
+      .type('application/problem+json')
+      .send(problem);
   });
 
 function getGitCommitInfo() {
@@ -102,8 +192,8 @@ function getGitCommitInfo() {
   return { commit, branch };
 }
 
-  // Health check endpoint with build, environment, branch, and Git commit versioning
-  server.get('/health', async () => {
+  // Health check endpoints with build, environment, branch, and Git commit versioning
+  const healthHandler = async () => {
     const gitInfo = getGitCommitInfo();
     return {
       status: 'healthy',
@@ -117,7 +207,10 @@ function getGitCommitInfo() {
       buildTime: '2026-07-28T16:10:00Z',
       timestamp: new Date().toISOString(),
     };
-  });
+  };
+
+  server.get('/health', healthHandler);
+  server.get('/api/health', healthHandler);
 
   // System endpoint to query active rider locations for simulation script
   server.get('/api/system/rider-locations', async (request, reply) => {
@@ -139,6 +232,7 @@ function getGitCommitInfo() {
   await server.register((await import('./modules/user_api')).userApiRoutes);
   await server.register((await import('./modules/driver_api')).driverApiRoutes);
   await server.register((await import('./modules/admin_ops_routes')).adminOpsRoutes);
+  await registerWhatsAppAdminRoutes(server);
 
   // Register Ride Tracking WebSocket handler
   server.route({

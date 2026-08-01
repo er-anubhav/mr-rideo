@@ -144,6 +144,22 @@ class TripService {
             driverLat: driver?.lat ? parseFloat(driver.lat) : trip.pickupLat,
             driverLng: driver?.lng ? parseFloat(driver.lng) : trip.pickupLng,
         });
+        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+        await prisma_1.prisma.outboxEvent.create({
+            data: {
+                eventType: 'DriverAssigned',
+                eventVersion: 'v1',
+                rideId: tripId,
+                userId: trip.riderId,
+                payload: {
+                    riderPhone: rider?.phone,
+                    driverName,
+                    vehicleModel: driver?.vehicleName || 'Maruti Swift',
+                    licencePlate: driver?.vehicleNumber || 'UP32-AB-9999',
+                    otp: trip.otp,
+                },
+            },
+        }).catch(err => logger_1.logger.error({ err }, 'Failed to insert DriverAssigned outbox event'));
         return trip;
     }
     static async rejectTrip(tripId, driverId) {
@@ -173,6 +189,21 @@ class TripService {
         const trip = mapTripToState(dbTrip, rider);
         event_bus_1.eventBus.emit('trip.arrived', trip);
         notification_1.FcmService.sendPushNotification(trip.riderId, 'Driver Arrived', 'Your driver has arrived at the pickup location.', { tripId }).catch(e => logger_1.logger.error(e));
+        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+        await prisma_1.prisma.outboxEvent.create({
+            data: {
+                eventType: 'DriverArrived',
+                eventVersion: 'v1',
+                rideId: tripId,
+                userId: trip.riderId,
+                payload: {
+                    riderPhone: rider?.phone,
+                    driverName: 'Assigned Driver',
+                    vehicleModel: 'Cab',
+                    licencePlate: 'UP32-AB-9999',
+                },
+            },
+        }).catch(err => logger_1.logger.error({ err }, 'Failed to insert DriverArrived outbox event'));
         return trip;
     }
     static async startTrip(tripId, driverId, otp) {
@@ -236,6 +267,21 @@ class TripService {
         // Background Job: Process receipt and notify rider
         await queues_1.receiptQueue.add('generate-receipt', { tripId, paymentId });
         notification_1.FcmService.sendPushNotification(trip.riderId, 'Trip Completed', 'Your trip has ended. Thank you for riding with Mr. Rideo!', { tripId }).catch(e => logger_1.logger.error(e));
+        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
+        await prisma_1.prisma.outboxEvent.create({
+            data: {
+                eventType: 'RideCompleted',
+                eventVersion: 'v1',
+                rideId: tripId,
+                userId: trip.riderId,
+                payload: {
+                    riderPhone: rider?.phone,
+                    finalFare: Number(dbTrip.estimatedFare),
+                    pickupAddress: dbTrip.pickupAddress || 'Pickup Point',
+                    dropoffAddress: dbTrip.dropoffAddress || 'Dropoff Point',
+                },
+            },
+        }).catch(err => logger_1.logger.error({ err }, 'Failed to insert RideCompleted outbox event'));
         return trip;
     }
     static async cancelTrip(tripId, reason, actorId) {

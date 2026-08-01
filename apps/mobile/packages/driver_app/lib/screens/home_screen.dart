@@ -41,14 +41,17 @@ class HomeScreen extends ConsumerWidget {
             child: OlaMapWidget(
               centerLat: state.driverLat,
               centerLng: state.driverLng,
+              driverLat: state.driverLat,
+              driverLng: state.driverLng,
+              showDriverMarker: true,
               zoom: 18.0,
               isDark: isDark,
             ),
           ),
 
-          // 4. Top Metrics Panel
+          // 4. Top Metrics Panel & Header
           Positioned(
-            top: 120,
+            top: MediaQuery.of(context).padding.top + 8,
             left: 20,
             right: 20,
             child: _buildTopMetricsPanel(state),
@@ -82,9 +85,22 @@ class HomeScreen extends ConsumerWidget {
     return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       borderRadius: 16,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          Text(
+            "Dashboard",
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 16,
+              fontWeight: FontWeight.w300,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
           _buildMetricColumn("Earnings", "₹${state.earnings.toStringAsFixed(0)}", LucideIcons.indianRupee),
           SizedBox(
             height: 32,
@@ -99,6 +115,8 @@ class HomeScreen extends ConsumerWidget {
             "Rating",
             state.rating != null ? "${state.rating!.toStringAsFixed(1)} ★" : "5.0 ★",
             LucideIcons.star,
+          ),
+        ],
           ),
         ],
       ),
@@ -172,16 +190,16 @@ class HomeScreen extends ConsumerWidget {
                 ? "Go online to receive customer ride dispatches."
                 : "Awaiting incoming passenger pickups in your area.",
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 13,
+              fontSize: 12,
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           ElevatedButton(
-            onPressed: () => notifier.toggleDutyStatus(),
+            onPressed: () async => await notifier.toggleDutyStatus(),
             style: ElevatedButton.styleFrom(
               backgroundColor: isOffline ? AppColors.primary : AppColors.error,
-              minimumSize: const Size.fromHeight(56),
+              minimumSize: const Size.fromHeight(36),
             ),
             child: Text(isOffline ? "GO ONLINE" : "GO OFFLINE"),
           ),
@@ -192,10 +210,10 @@ class HomeScreen extends ConsumerWidget {
 
   Widget _buildIncomingRequestOverlay(BuildContext context, DriverState state, DriverStateNotifier notifier) {
     return Container(
-      margin: const EdgeInsets.all(20.0),
+      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
       child: GlassCard(
-        borderRadius: 24,
-        padding: const EdgeInsets.all(24.0),
+        borderRadius: 20,
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
         borderColor: AppColors.primary,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -211,17 +229,17 @@ class HomeScreen extends ConsumerWidget {
                     Text(
                       "RIDE REQUEST",
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w400,
                         color: AppColors.primary,
                         letterSpacing: 1.5,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       "Incoming Dispatch",
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 20,
+                        fontSize: 18,
                         fontWeight: FontWeight.w400,
                         color: AppColors.textPrimary,
                       ),
@@ -232,8 +250,8 @@ class HomeScreen extends ConsumerWidget {
                   alignment: Alignment.center,
                   children: [
                     SizedBox(
-                      width: 44,
-                      height: 44,
+                      width: 38,
+                      height: 38,
                       child: CircularProgressIndicator(
                         value: state.requestCountdown / 15,
                         backgroundColor: AppColors.surfaceCard,
@@ -244,7 +262,7 @@ class HomeScreen extends ConsumerWidget {
                     Text(
                       "${state.requestCountdown}s",
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w400,
                         color: AppColors.textPrimary,
                       ),
@@ -253,7 +271,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            Divider(color: AppColors.border, height: 32),
+            Divider(color: AppColors.border, height: 20),
 
             // Ride Fare
             Row(
@@ -261,51 +279,51 @@ class HomeScreen extends ConsumerWidget {
               children: [
                 Text(
                   "Estimated Net Earnings",
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textSecondary),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppColors.textSecondary),
                 ),
                 Text(
                   "₹${((state.price ?? 0.0) * 0.82).toStringAsFixed(0)}",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 26,
+                    fontSize: 22,
                     fontWeight: FontWeight.w400,
                     color: AppColors.success,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
 
             // Pickup & Dropoff Address
             Row(
               children: [
-                Icon(LucideIcons.mapPin, size: 16, color: AppColors.success),
-                const SizedBox(width: 12),
+                Icon(LucideIcons.mapPin, size: 15, color: AppColors.success),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     state.pickupAddress ?? "Pickup Address",
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textPrimary),
+                    style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppColors.textPrimary),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(LucideIcons.mapPin, size: 16, color: AppColors.primary),
-                const SizedBox(width: 12),
+                const Icon(LucideIcons.mapPin, size: 15, color: AppColors.primary),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     state.dropoffAddress ?? "Dropoff Address",
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textPrimary),
+                    style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppColors.textPrimary),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             // Action Buttons
             Row(
@@ -315,20 +333,20 @@ class HomeScreen extends ConsumerWidget {
                     onPressed: () => notifier.declineRide(),
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: AppColors.border),
-                      minimumSize: const Size.fromHeight(56),
+                      minimumSize: const Size.fromHeight(46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       foregroundColor: AppColors.textPrimary,
                     ),
                     child: const Text("Decline"),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () => notifier.acceptRide(),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      minimumSize: const Size.fromHeight(56),
+                      minimumSize: const Size.fromHeight(46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     child: const Text("Accept"),

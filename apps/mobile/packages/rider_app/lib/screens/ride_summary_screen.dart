@@ -69,6 +69,8 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         "price": bikePrice,
         "eta": bikeEta,
         "icon": Icons.motorcycle,
+        "asset": "assets/images/bike.png",
+        "size": 80.0,
       },
       {
         "name": "Mr. Rideo Auto",
@@ -76,6 +78,8 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         "price": autoPrice,
         "eta": autoEta,
         "icon": Icons.electric_rickshaw,
+        "asset": "assets/images/auto.png",
+        "size": 36.0,
       },
       {
         "name": "Mr. Rideo Cab",
@@ -83,6 +87,8 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         "price": cabPrice,
         "eta": cabEta,
         "icon": Icons.directions_car,
+        "asset": "assets/images/cab.png",
+        "size": 70.0,
       },
       {
         "name": "Cab XL (7-Seater)",
@@ -90,6 +96,8 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         "price": cabXlPrice,
         "eta": cabXlEta,
         "icon": Icons.airport_shuttle,
+        "asset": "assets/images/cabxl.png",
+        "size": 70.0,
       },
     ];
     final pLat = location.pickupLat ?? defaultLat;
@@ -383,19 +391,36 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
         ),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: isSelected ? AppColors.textPrimary.withValues(alpha: 0.2) : AppColors.surfaceCard,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                (vehicle['icon'] is IconData) ? (vehicle['icon'] as IconData) : LucideIcons.car,
-                color: AppColors.textPrimary,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
+            vehicle['asset'] != null
+                ? SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: SizedBox(
+                        width: (vehicle['size'] as double?) ?? 44.0,
+                        height: (vehicle['size'] as double?) ?? 44.0,
+                        child: Image.asset(
+                          vehicle['asset'] as String,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  )
+                : Container(
+                    width: 44,
+                    height: 44,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.surfaceCard,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      (vehicle['icon'] is IconData) ? (vehicle['icon'] as IconData) : LucideIcons.car,
+                      color: AppColors.textPrimary,
+                      size: 20,
+                    ),
+                  ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

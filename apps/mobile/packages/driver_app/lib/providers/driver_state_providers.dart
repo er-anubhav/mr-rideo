@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared/shared.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum DriverDutyStatus {
   offline,
@@ -38,6 +38,8 @@ class DriverState {
   final KycStatus kycStatus;
   
   // KYC Info
+  final String? driverName;
+  final String? avatarUrl;
   final String? vehicleType;
   final String? vehicleMake;
   final String? vehicleModel;
@@ -78,6 +80,8 @@ class DriverState {
   DriverState({
     required this.dutyStatus,
     required this.kycStatus,
+    this.driverName,
+    this.avatarUrl,
     this.vehicleType,
     this.vehicleMake,
     this.vehicleModel,
@@ -111,6 +115,8 @@ class DriverState {
   DriverState copyWith({
     DriverDutyStatus? dutyStatus,
     KycStatus? kycStatus,
+    String? driverName,
+    String? avatarUrl,
     String? vehicleType,
     String? vehicleMake,
     String? vehicleModel,
@@ -145,6 +151,8 @@ class DriverState {
     return DriverState(
       dutyStatus: dutyStatus ?? this.dutyStatus,
       kycStatus: kycStatus ?? this.kycStatus,
+      driverName: driverName ?? this.driverName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       vehicleType: vehicleType ?? this.vehicleType,
       vehicleMake: vehicleMake ?? this.vehicleMake,
       vehicleModel: vehicleModel ?? this.vehicleModel,
@@ -180,9 +188,11 @@ class DriverState {
 class DriverStateNotifier extends StateNotifier<DriverState> {
   Timer? _countdownTimer;
   Timer? _simulationTimer;
+  Timer? _reconnectTimer;
   WebSocket? _webSocket;
   StreamSubscription<Position>? _positionSubscription;
   int _simStep = 0;
+  int _reconnectAttempts = 0;
   
   static const String apiKey = '6ZPQI6AaSeXkgvIhqIQaxyEfscr8oXvgRTEpwPYj';
 
@@ -241,6 +251,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       if (_simulationTimer == null || !_simulationTimer!.isActive) {
         state = state.copyWith(driverLat: position.latitude, driverLng: position.longitude);
         if (state.dutyStatus == DriverDutyStatus.online) {
+          _sendRegisterDriver();
           sendLocationUpdate(position.latitude, position.longitude);
           WsService().updateDriverLocation(position.latitude, position.longitude);
         }
@@ -268,25 +279,48 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
 
   Future<void> _fetchProfile() async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final localAvatar = prefs.getString('saved_driver_avatar_url');
+
       final response = await ApiClient().get('/driver/profile');
-      if (response != null && response['status'] == 'success' && response['profile'] != null) {
-        final profile = response['profile'];
+      if (response != null && response['status'] == 'success') {
+        final profile = (response['profile'] as Map<String, dynamic>?) ?? response;
+        final fetchedAvatar = (profile['avatarUrl'] ?? profile['avatar']) as String?;
+        final targetAvatar = (fetchedAvatar != null && fetchedAvatar.isNotEmpty)
+            ? fetchedAvatar
+            : ((localAvatar != null && localAvatar.isNotEmpty) ? localAvatar : state.avatarUrl);
+
+        if (fetchedAvatar != null && fetchedAvatar.isNotEmpty) {
+          await prefs.setString('saved_driver_avatar_url', fetchedAvatar);
+        }
+
         state = state.copyWith(
+          driverName: (profile['name'] ?? profile['driverName']) as String?,
+          avatarUrl: targetAvatar,
           vehicleType: profile['vehicleType'] as String?,
           vehicleMake: profile['vehicleMake'] as String?,
           vehicleModel: profile['vehicleModel'] as String?,
-          vehicleNumber: profile['vehicleNumber'] as String?,
+          vehicleNumber: (profile['vehicleNumber'] ?? profile['licencePlate']) as String?,
           upiId: profile['upiId'] as String?,
           rating: (profile['rating'] as num?)?.toDouble(),
         );
+      } else if (localAvatar != null && localAvatar.isNotEmpty) {
+        state = state.copyWith(avatarUrl: localAvatar);
       }
     } catch (e) {
       debugPrint("Error fetching driver profile: $e");
     }
   }
 
-  void setVehicleDetails(String type, String make, String model, String number) {
+  void setVehicleDetails({
+    required String name,
+    required String type,
+    required String make,
+    required String model,
+    required String number,
+  }) {
     state = state.copyWith(
+      driverName: name,
       vehicleType: type,
       vehicleMake: make,
       vehicleModel: model,
@@ -294,6 +328,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       kycStatus: KycStatus.docsPending,
     );
     ApiClient().put('/driver/profile', {
+      'name': name,
       'vehicleType': type,
       'vehicleMake': make,
       'vehicleModel': model,
@@ -321,13 +356,45 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     );
   }
 
-  void updateUpiId(String upi) {
-    state = state.copyWith(upiId: upi);
-    ApiClient().put('/driver/profile', {'upiId': upi}).catchError((_) {});
+  Future<void> updateAvatarUrl(String url) async {
+    state = state.copyWith(avatarUrl: url);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('saved_driver_avatar_url', url);
+    } catch (_) {}
   }
 
-  void toggleDutyStatus() {
+  Future<void> updateUpiId(String upi) async {
+    state = state.copyWith(upiId: upi);
+    try {
+      await ApiClient().put('/driver/profile', {'upiId': upi});
+    } catch (e) {
+      debugPrint("Error updating UPI ID: $e");
+    }
+  }
+
+  Future<void> toggleDutyStatus() async {
     if (state.dutyStatus == DriverDutyStatus.offline) {
+      // ── Guard: location service must be ON ────────────────────────
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        // Open device location settings so the driver can enable GPS
+        await Geolocator.openLocationSettings();
+        return; // abort going online — user must re-tap after enabling GPS
+      }
+
+      // ── Guard: location permission must be granted ────────────────
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return;
+      }
+      if (permission == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+        return;
+      }
+      // ─────────────────────────────────────────────────────────────
+
       state = state.copyWith(
         dutyStatus: DriverDutyStatus.online,
         webSocketStatus: WebSocketStatus.connecting,
@@ -335,6 +402,8 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       _connectWebSocket();
       _initLocation();
     } else {
+      _reconnectTimer?.cancel(); // prevent auto-reconnect on manual offline
+      _reconnectAttempts = 0;
       _cancelSimulation();
       _cancelCountdown();
       _closeWebSocket();
@@ -348,7 +417,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
   Future<void> _connectWebSocket() async {
     try {
       final baseApi = ApiClient().baseUrl;
-      String wsUrl = 'ws://222.167.207.239:8080/ride-tracking';
+      String wsUrl = 'wss://222.167.207.239.nip.io/ride-tracking';
       try {
         final uri = Uri.parse(baseApi);
         if (uri.host.isNotEmpty) {
@@ -359,9 +428,13 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       } catch (_) {}
       final token = await ApiClient().getToken();
       final headers = token != null ? {'Authorization': 'Bearer $token'} : null;
-      _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 4));
+      debugPrint("[DriverApp] Attempting WebSocket connection to $wsUrl");
+      _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));
+      debugPrint("✅ [DriverApp] WebSocket connected successfully to $wsUrl");
       
       if (!mounted) return;
+      _reconnectAttempts = 0; // reset backoff on successful connect
+      _reconnectTimer?.cancel();
       state = state.copyWith(webSocketStatus: WebSocketStatus.connected);
 
       // Listen for commands
@@ -386,19 +459,27 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       );
 
       // Register driver with WebSocket
+      _sendRegisterDriver();
+    } catch (e) {
+      debugPrint("WebSocket connect failed: $e");
+      _handleWebSocketDisconnect();
+    }
+  }
+
+  void _sendRegisterDriver() {
+    if (_webSocket != null && state.webSocketStatus == WebSocketStatus.connected) {
       final vehicleName = [state.vehicleMake, state.vehicleModel].where((s) => s != null && s.isNotEmpty).join(' ');
       final regMsg = jsonEncode({
         'type': 'register_driver',
+        'driverName': state.driverName,
+        'driverPhone': state.riderPhone,
         'driverLat': state.driverLat,
         'driverLng': state.driverLng,
         'vehicleNumber': state.vehicleNumber ?? '',
         'vehicleName': vehicleName,
+        'vehicleType': state.vehicleType ?? 'cab',
       });
       _webSocket!.add(regMsg);
-
-    } catch (e) {
-      debugPrint("WebSocket connect failed: $e");
-      _handleWebSocketDisconnect();
     }
   }
 
@@ -407,10 +488,39 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     _cancelSimulation();
     _cancelCountdown();
     _closeWebSocket();
+
+    final wasOnline = state.dutyStatus == DriverDutyStatus.online ||
+        state.dutyStatus == DriverDutyStatus.incomingRequest;
+
     state = state.copyWith(
       dutyStatus: DriverDutyStatus.offline,
       webSocketStatus: WebSocketStatus.disconnected,
     );
+
+    // Auto-reconnect if driver was actively online (not manually going offline)
+    if (wasOnline) {
+      _scheduleReconnect();
+    }
+  }
+
+  void _scheduleReconnect() {
+    _reconnectTimer?.cancel();
+    // Exponential backoff: 2s, 4s, 8s, 16s, max 30s
+    final delaySeconds = (_reconnectAttempts < 5)
+        ? (2 << _reconnectAttempts).clamp(2, 30)
+        : 30;
+    _reconnectAttempts++;
+    debugPrint('WebSocket reconnect attempt #$_reconnectAttempts in ${delaySeconds}s');
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      if (!mounted) return;
+      if (state.dutyStatus == DriverDutyStatus.offline) {
+        state = state.copyWith(
+          dutyStatus: DriverDutyStatus.online,
+          webSocketStatus: WebSocketStatus.connecting,
+        );
+        _connectWebSocket();
+      }
+    });
   }
 
   void _closeWebSocket() {
@@ -418,23 +528,32 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     _webSocket = null;
   }
 
+  // Safe converter: backend sends Prisma Decimal fields as strings OR numbers.
+  double? _toDouble(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v);
+    return null;
+  }
+
   void _handleWebSocketMessage(Map<String, dynamic> data) {
     if (data['type'] == 'incoming_dispatch') {
       receiveIncomingRequest(
-        tripId: data['tripId'] as String?,
-        riderName: data['riderName'] as String? ?? "Passenger",
-        riderPhone: data['riderPhone'] as String? ?? "",
-        pickupAddress: data['pickupAddress'] as String? ?? "Pickup Point",
-        dropoffAddress: data['dropoffAddress'] as String? ?? "Dropoff Location",
-        pickupLat: (data['pickupLat'] as num?)?.toDouble() ?? state.driverLat,
-        pickupLng: (data['pickupLng'] as num?)?.toDouble() ?? state.driverLng,
-        dropoffLat: (data['dropoffLat'] as num?)?.toDouble() ?? state.driverLat,
-        dropoffLng: (data['dropoffLng'] as num?)?.toDouble() ?? state.driverLng,
-        price: (data['price'] as num?)?.toDouble() ?? 0.0,
-        otp: data['otp'] as String? ?? "",
+        tripId: data['tripId']?.toString(),
+        riderName: data['riderName']?.toString() ?? "Passenger",
+        riderPhone: data['riderPhone']?.toString() ?? "",
+        pickupAddress: data['pickupAddress']?.toString() ?? "Pickup Point",
+        dropoffAddress: data['dropoffAddress']?.toString() ?? "Dropoff Location",
+        pickupLat: _toDouble(data['pickupLat']) ?? state.driverLat,
+        pickupLng: _toDouble(data['pickupLng']) ?? state.driverLng,
+        dropoffLat: _toDouble(data['dropoffLat']) ?? state.driverLat,
+        dropoffLng: _toDouble(data['dropoffLng']) ?? state.driverLng,
+        price: _toDouble(data['price']) ?? 0.0,
+        otp: data['otp']?.toString() ?? "",
       );
     }
   }
+
 
   void sendLocationUpdate(double lat, double lng) {
     if (_webSocket != null && state.webSocketStatus == WebSocketStatus.connected) {
@@ -677,8 +796,9 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
     final Map<String, dynamic> tripRecord = {
       'id': state.activeTripId ?? 'TRIP-${DateTime.now().millisecondsSinceEpoch}',
       'date': DateTime.now().toIso8601String(),
-      'pickup': state.pickupAddress ?? "Hazratganj",
-      'dropoff': state.dropoffAddress ?? "Lucknow Airport",
+      'riderName': state.riderName ?? "Rider Name",
+      'pickup': state.pickupAddress ?? "Pickup Point",
+      'dropoff': state.dropoffAddress ?? "Dropoff Location",
       'fare': state.price ?? 0.0,
       'earnings': netEarnings,
     };
@@ -697,6 +817,8 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       clearRiderInfo: true,
       activeRoutePoints: [],
     );
+    _sendRegisterDriver();
+    sendLocationUpdate(state.driverLat, state.driverLng);
   }
 
   void resetToOnline() {

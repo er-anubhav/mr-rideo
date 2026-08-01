@@ -225,6 +225,8 @@ export class KycService {
     page: number;
     limit: number;
   }> {
+    console.log("SERVICE-1");
+
     const skip = (page - 1) * limit;
     const filterStatus = status.toUpperCase();
     const whereClause: any = {
@@ -234,22 +236,29 @@ export class KycService {
       whereClause.kycStatus = filterStatus;
     }
 
-    const [drivers, total] = await Promise.all([
-      prisma.driverProfile.findMany({
-        where: whereClause,
-        include: {
-          driver: {
-            include: {
-              documents: true,
-            },
+    console.log("SERVICE-2");
+
+    console.time("findMany");
+    const drivers = await prisma.driverProfile.findMany({
+      where: whereClause,
+      include: {
+        driver: {
+          include: {
+            documents: true,
           },
         },
-        skip,
-        take: limit,
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.driverProfile.count({ where: whereClause }),
-    ]);
+      },
+      skip,
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+    });
+    console.timeEnd("findMany");
+
+    console.time("count");
+    const total = await prisma.driverProfile.count({ where: whereClause });
+    console.timeEnd("count");
+
+    console.log("SERVICE-3");
 
     return {
       drivers: drivers.map(d => ({

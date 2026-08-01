@@ -9,6 +9,7 @@ const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const config_1 = require("../../../shared/config");
 const errors_1 = require("../../../shared/errors");
 const prisma_1 = require("../../../shared/prisma");
+const logger_1 = require("../../../shared/logger");
 const sms_service_1 = require("./sms_service");
 class AuthService {
     static generateToken(payload) {
@@ -47,8 +48,19 @@ class AuthService {
                 expiresAt,
             },
         });
-        // 5. Send via Fast2SMS
+        // 5. Send via Fast2SMS (SMS Channel)
         await sms_service_1.SmsService.sendOtp(phone, otp);
+        // 6. Write OtpVerification domain event to Outbox for WhatsApp delivery
+        await prisma_1.prisma.outboxEvent.create({
+            data: {
+                eventType: 'OtpVerification',
+                eventVersion: 'v1',
+                payload: {
+                    phone,
+                    otp,
+                },
+            },
+        }).catch(err => logger_1.logger.error({ err, phone }, 'Failed to insert OtpVerification outbox event'));
         return otp;
     }
     static async verifyOtp(phone, otp, role) {

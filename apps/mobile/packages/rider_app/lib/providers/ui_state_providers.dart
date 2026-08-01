@@ -101,13 +101,21 @@ class UserProfile {
     required this.rating,
     required this.avatarUrl,
   });
+
+  String get fixedOtp {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 4) {
+      return digits.substring(digits.length - 4);
+    }
+    return "4892";
+  }
 }
 
 class UserProfileNotifier extends StateNotifier<UserProfile> {
   UserProfileNotifier()
       : super(UserProfile(
-          name: "",
-          phone: "",
+          name: "Anubhav Tripathi",
+          phone: "+91 98765 43210",
           rating: 5.0,
           avatarUrl: "",
         )) {
@@ -123,6 +131,7 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
   Future<void> _loadLocalAvatar() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
       final localAvatar = prefs.getString('saved_avatar_url');
       if (localAvatar != null && localAvatar.isNotEmpty) {
         state = UserProfile(
@@ -137,10 +146,12 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
 
   Future<void> fetchProfile() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     final localAvatar = prefs.getString('saved_avatar_url');
 
     try {
       final res = await ApiClient().get('/profile');
+      if (!mounted) return;
       if (res != null && res is Map<String, dynamic>) {
         final profileData = res['data'] ?? res;
         final fetchedAvatar = profileData['avatarUrl'] ?? profileData['avatar'];
@@ -162,6 +173,7 @@ class UserProfileNotifier extends StateNotifier<UserProfile> {
         }
       }
     } catch (_) {
+      if (!mounted) return;
       if (localAvatar != null && localAvatar.isNotEmpty) {
         state = UserProfile(
           name: state.name,
@@ -326,29 +338,73 @@ class LocationStateNotifier extends StateNotifier<LocationState> {
   final Ref _ref;
 
   LocationStateNotifier(this._ref) : super(LocationState()) {
+    _initPersistence();
+  }
+
+  Future<void> _initPersistence() async {
+    await _loadSavedLocation();
     // Listen to currentLocationProvider to update pickup coordinates if they aren't explicitly set yet
     _ref.listen<AsyncValue<Position>>(currentLocationProvider, (previous, next) {
       next.whenData((position) {
         if (state.pickupLat == null && state.pickupLng == null) {
-          state = state.copyWith(
-            pickupLat: position.latitude,
-            pickupLng: position.longitude,
-          );
+          setPickup(state.pickupAddress.isNotEmpty ? state.pickupAddress : "Current Location", position.latitude, position.longitude);
         }
       });
     }, fireImmediately: true);
   }
 
+  Future<void> _loadSavedLocation() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pAddr = prefs.getString('saved_pickup_address') ?? "";
+      final pLat = prefs.getDouble('saved_pickup_lat');
+      final pLng = prefs.getDouble('saved_pickup_lng');
+      final dAddr = prefs.getString('saved_dest_address') ?? "";
+      final dLat = prefs.getDouble('saved_dest_lat');
+      final dLng = prefs.getDouble('saved_dest_lng');
+
+      if (mounted) {
+        state = LocationState(
+          pickupAddress: pAddr,
+          pickupLat: pLat,
+          pickupLng: pLng,
+          destinationAddress: dAddr,
+          destLat: dLat,
+          destLng: dLng,
+        );
+      }
+    } catch (e) {
+      debugPrint("Error loading saved location: $e");
+    }
+  }
+
+  Future<void> _saveLocationState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('saved_pickup_address', state.pickupAddress);
+      if (state.pickupLat != null) await prefs.setDouble('saved_pickup_lat', state.pickupLat!);
+      if (state.pickupLng != null) await prefs.setDouble('saved_pickup_lng', state.pickupLng!);
+      await prefs.setString('saved_dest_address', state.destinationAddress);
+      if (state.destLat != null) await prefs.setDouble('saved_dest_lat', state.destLat!);
+      if (state.destLng != null) await prefs.setDouble('saved_dest_lng', state.destLng!);
+    } catch (e) {
+      debugPrint("Error saving location state: $e");
+    }
+  }
+
   void setPickup(String address, double lat, double lng) {
     state = state.copyWith(pickupAddress: address, pickupLat: lat, pickupLng: lng);
+    _saveLocationState();
   }
 
   void setDestination(String address, double lat, double lng) {
     state = state.copyWith(destinationAddress: address, destLat: lat, destLng: lng);
+    _saveLocationState();
   }
 
   void clearDestination() {
     state = state.copyWith(destinationAddress: "", destLat: null, destLng: null);
+    _saveLocationState();
   }
 }
 
@@ -368,18 +424,64 @@ class SearchHistoryItem {
     required this.longitude,
     required this.timestamp,
   });
+
+  Map<String, dynamic> toJson() => {
+        'address': address,
+        'latitude': latitude,
+        'longitude': longitude,
+        'timestamp': timestamp.toIso8601String(),
+      };
+
+  factory SearchHistoryItem.fromJson(Map<String, dynamic> json) => SearchHistoryItem(
+        address: json['address'] ?? '',
+        latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+        longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
+        timestamp: json['timestamp'] != null
+            ? DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now()
+            : DateTime.now(),
+      );
 }
 
 class SearchHistoryNotifier extends StateNotifier<List<SearchHistoryItem>> {
   SearchHistoryNotifier() : super([]) {
-    fetchRecentSearches();
+    _initHistory();
+  }
+
+  Future<void> _initHistory() async {
+    await _loadFromLocalPrefs();
+    await fetchRecentSearches();
+  }
+
+  Future<void> _loadFromLocalPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final historyRaw = prefs.getStringList('saved_search_history');
+      if (historyRaw != null && historyRaw.isNotEmpty && mounted) {
+        final items = historyRaw.map((str) {
+          return SearchHistoryItem.fromJson(jsonDecode(str) as Map<String, dynamic>);
+        }).toList();
+        state = items;
+      }
+    } catch (e) {
+      debugPrint("Error loading search history from prefs: $e");
+    }
+  }
+
+  Future<void> _saveToLocalPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final historyRaw = state.map((item) => jsonEncode(item.toJson())).toList();
+      await prefs.setStringList('saved_search_history', historyRaw);
+    } catch (e) {
+      debugPrint("Error saving search history to prefs: $e");
+    }
   }
 
   Future<void> fetchRecentSearches() async {
     try {
       final res = await ApiClient().get('/recent-searches');
-      if (res != null && res is List) {
-        state = res.map((item) {
+      if (res != null && res is List && mounted) {
+        final backendItems = res.map((item) {
           return SearchHistoryItem(
             address: item['address'] ?? '',
             latitude: (item['latitude'] as num?)?.toDouble() ?? 0.0,
@@ -389,6 +491,10 @@ class SearchHistoryNotifier extends StateNotifier<List<SearchHistoryItem>> {
                 : DateTime.now(),
           );
         }).toList();
+        if (backendItems.isNotEmpty) {
+          state = backendItems;
+          _saveToLocalPrefs();
+        }
       }
     } catch (_) {}
   }
@@ -399,6 +505,8 @@ class SearchHistoryNotifier extends StateNotifier<List<SearchHistoryItem>> {
       SearchHistoryItem(address: address, latitude: lat, longitude: lng, timestamp: DateTime.now()),
       ...state.where((item) => item.address != address)
     ].take(10).toList();
+
+    _saveToLocalPrefs();
 
     try {
       await ApiClient().post('/recent-searches', {
@@ -411,10 +519,12 @@ class SearchHistoryNotifier extends StateNotifier<List<SearchHistoryItem>> {
 
   void clearHistory() {
     state = [];
+    _saveToLocalPrefs();
   }
 
   Future<void> removeHistory(String address) async {
     state = state.where((item) => item.address != address).toList();
+    _saveToLocalPrefs();
     try {
       await ApiClient().delete('/recent-searches?address=${Uri.encodeComponent(address)}');
     } catch (_) {}
@@ -536,6 +646,8 @@ enum RideBookingStatus {
 class BookingState {
   final RideBookingStatus status;
   final String? driverName;
+  final String? driverPhone;
+  final String? driverPhoto;
   final String? vehicleNumber;
   final String? otp;
   final double? driverLat;
@@ -555,6 +667,8 @@ class BookingState {
   BookingState({
     required this.status,
     this.driverName,
+    this.driverPhone,
+    this.driverPhoto,
     this.vehicleNumber,
     this.otp,
     this.driverLat,
@@ -575,6 +689,8 @@ class BookingState {
   BookingState copyWith({
     RideBookingStatus? status,
     String? driverName,
+    String? driverPhone,
+    String? driverPhoto,
     String? vehicleNumber,
     String? otp,
     double? driverLat,
@@ -594,6 +710,8 @@ class BookingState {
     return BookingState(
       status: status ?? this.status,
       driverName: driverName ?? this.driverName,
+      driverPhone: driverPhone ?? this.driverPhone,
+      driverPhoto: driverPhoto ?? this.driverPhoto,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
       otp: otp ?? this.otp,
       driverLat: driverLat ?? this.driverLat,
@@ -616,15 +734,178 @@ class BookingState {
 class BookingNotifier extends StateNotifier<BookingState> {
   final Ref _ref;
   Timer? _driverSimTimer;
+  Timer? _pollTimer;
   int _simStep = 0;
   WebSocket? _webSocket;
 
-  BookingNotifier(this._ref) : super(BookingState(status: RideBookingStatus.idle));
+  BookingNotifier(this._ref) : super(BookingState(status: RideBookingStatus.idle)) {
+    checkActiveTrip();
+  }
+
+  Future<RideBookingStatus?> checkActiveTrip() async {
+    try {
+      final response = await ApiClient().get('/user/active-trip');
+      if (response == null || !mounted) return null;
+      final trip = response['trip'] as Map<String, dynamic>?;
+      if (trip == null) return null;
+
+      final dbStatus = trip['status'] as String?;
+      final tripId = trip['id'] as String?;
+      if (tripId == null || dbStatus == null) return null;
+
+      RideBookingStatus bookingStatus;
+      if (dbStatus == 'REQUESTED') {
+        bookingStatus = RideBookingStatus.searching;
+      } else if (dbStatus == 'ASSIGNED' || dbStatus == 'ARRIVED') {
+        bookingStatus = RideBookingStatus.driverArriving;
+      } else if (dbStatus == 'IN_PROGRESS') {
+        bookingStatus = RideBookingStatus.inProgress;
+      } else {
+        return null;
+      }
+
+      final dLat = _toDouble(trip['driverLat']);
+      final dLng = _toDouble(trip['driverLng']);
+      final pLat = _toDouble(trip['pickupLat']);
+      final pLng = _toDouble(trip['pickupLng']);
+      final destLat = _toDouble(trip['dropoffLat']);
+      final destLng = _toDouble(trip['dropoffLng']);
+
+      if (pLat != null && pLng != null) {
+        _ref.read(locationProvider.notifier).setPickup(
+              trip['pickupAddress']?.toString() ?? "Pickup Location",
+              pLat,
+              pLng,
+            );
+      }
+      if (destLat != null && destLng != null) {
+        _ref.read(locationProvider.notifier).setDestination(
+              trip['dropoffAddress']?.toString() ?? "Destination",
+              destLat,
+              destLng,
+            );
+      }
+
+      String calculatedEta = "5 mins";
+      if (dLat != null && dLng != null && pLat != null && pLng != null && bookingStatus == RideBookingStatus.driverArriving) {
+        calculatedEta = _calculateRealEta(dLat, dLng, pLat, pLng);
+      } else if (dbStatus == 'IN_PROGRESS') {
+        final currentLat = dLat ?? pLat;
+        final currentLng = dLng ?? pLng;
+        if (currentLat != null && currentLng != null && destLat != null && destLng != null) {
+          calculatedEta = _calculateRealEta(currentLat, currentLng, destLat, destLng);
+        } else {
+          calculatedEta = "12 mins";
+        }
+      }
+
+      state = BookingState(
+        status: bookingStatus,
+        tripId: tripId,
+        driverName: trip['driverName']?.toString() ?? "Captain",
+        driverPhone: trip['driverPhone']?.toString() ?? "",
+        driverPhoto: trip['driverPhoto']?.toString() ?? "",
+        vehicleNumber: trip['vehicleNumber']?.toString() ?? "",
+        vehicleModel: trip['vehicleModel']?.toString() ?? "",
+        otp: trip['riderOtp']?.toString() ?? "",
+        driverLat: dLat,
+        driverLng: dLng,
+        eta: dbStatus == 'ARRIVED' ? 'Arrived' : calculatedEta,
+        price: _toDouble(trip['estimatedFare']) ?? _toDouble(trip['price']),
+        webSocketStatus: WebSocketStatus.connecting,
+      );
+
+      debugPrint("✅ Restored active ride on app restart: $tripId status: $dbStatus");
+
+      _connectWebSocket();
+      _startPolling();
+
+      return bookingStatus;
+    } catch (e) {
+      debugPrint("Error checking active trip: $e");
+      return null;
+    }
+  }
 
   void _cancelSimTimer() {
     _driverSimTimer?.cancel();
     _driverSimTimer = null;
     _simStep = 0;
+  }
+
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _startPolling() {
+    _stopPolling();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollTripStatus());
+  }
+
+  Future<void> _pollTripStatus() async {
+    final tripId = state.tripId;
+    if (tripId == null || !mounted) return;
+
+    // Only poll while actively waiting for driver or during trip
+    final activeStatuses = {
+      RideBookingStatus.searching,
+      RideBookingStatus.driverArriving,
+      RideBookingStatus.inProgress,
+    };
+    if (!activeStatuses.contains(state.status)) {
+      _stopPolling();
+      return;
+    }
+
+    try {
+      final response = await ApiClient().get('/trips/$tripId');
+      if (response == null || !mounted) return;
+      final trip = response['trip'] as Map<String, dynamic>?;
+      if (trip == null) return;
+
+      final dbStatus = trip['status'] as String?;
+      switch (dbStatus) {
+        case 'ASSIGNED':
+          final dLat = _toDouble(trip['driverLat']) ?? state.driverLat;
+          final dLng = _toDouble(trip['driverLng']) ?? state.driverLng;
+          String currentEta = state.eta ?? '3 mins';
+          final location = _ref.read(locationProvider);
+          if (dLat != null && dLng != null && location.pickupLat != null && location.pickupLng != null) {
+            currentEta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
+          }
+          state = state.copyWith(
+            status: RideBookingStatus.driverArriving,
+            driverName: trip['driverName']?.toString() ?? state.driverName,
+            otp: trip['riderOtp']?.toString() ?? state.otp,
+            driverLat: dLat,
+            driverLng: dLng,
+            eta: currentEta,
+          );
+          break;
+        case 'ARRIVED':
+          if (state.status == RideBookingStatus.driverArriving) {
+            state = state.copyWith(eta: 'Arrived');
+          }
+          break;
+        case 'IN_PROGRESS':
+          state = state.copyWith(
+            status: RideBookingStatus.inProgress,
+            eta: state.eta == 'Arrived' ? (state.tripDurationEta ?? '12 mins') : state.eta,
+          );
+          break;
+        case 'COMPLETED':
+          _stopPolling();
+          completeRide();
+          break;
+        case 'CANCELLED':
+          _stopPolling();
+          reset();
+          break;
+      }
+    } catch (e) {
+      debugPrint('Trip status poll failed: $e');
+    }
   }
 
   void startSearch({
@@ -635,23 +916,30 @@ class BookingNotifier extends StateNotifier<BookingState> {
   }) {
     _cancelSimTimer();
     _closeWebSocket();
+    final profile = _ref.read(userProfileProvider);
+    final riderFixedOtp = profile.fixedOtp;
+
     state = BookingState(
       status: RideBookingStatus.searching,
       vehicleName: vehicleName,
       driverArrivalEta: driverArrivalEta,
       tripDurationEta: tripDurationEta,
       price: price,
+      otp: riderFixedOtp,
       webSocketStatus: WebSocketStatus.connecting,
     );
     
     // Request trip on backend
-    _requestTripOnBackend(vehicleName, price);
+    _requestTripOnBackend(vehicleName, price, riderFixedOtp);
     
     // Attempt WebSocket connection
-    _connectWebSocket();
+    _connectWebSocket(riderFixedOtp);
+
+    // Start polling fallback for reliable status sync
+    _startPolling();
   }
 
-  Future<void> _requestTripOnBackend(String vehicleName, double price) async {
+  Future<void> _requestTripOnBackend(String vehicleName, double price, String fixedOtp) async {
     final location = _ref.read(locationProvider);
     String vehicleType = 'cab';
     if (vehicleName.contains('Bike')) {
@@ -669,12 +957,19 @@ class BookingNotifier extends StateNotifier<BookingState> {
         'dropoffLng': location.destLng ?? 80.9500,
         'dropoffAddress': location.destinationAddress,
         'vehicleType': vehicleType,
+        'fixedOtp': fixedOtp,
       });
       if (response != null && response['trip'] != null) {
         final trip = response['trip'];
         final tripId = trip['id'] as String?;
-        debugPrint("Trip created on backend: $tripId");
+        debugPrint("Trip created on backend: $tripId with fixed OTP: $fixedOtp");
         if (tripId != null && mounted) {
+          if (state.status == RideBookingStatus.idle) {
+            ApiClient().post('/trips/$tripId/cancel', {
+              'reason': 'Rider cancelled request during creation',
+            }).catchError((_) {});
+            return;
+          }
           state = state.copyWith(tripId: tripId);
         }
       }
@@ -684,7 +979,7 @@ class BookingNotifier extends StateNotifier<BookingState> {
     }
   }
 
-  Future<void> _connectWebSocket() async {
+  Future<void> _connectWebSocket([String? fixedOtp]) async {
     final token = await ApiClient().getToken();
     final headers = token != null ? {'Authorization': 'Bearer $token'} : null;
     final query = token != null ? '/ride-tracking?token=$token' : '/ride-tracking';
@@ -693,7 +988,7 @@ class BookingNotifier extends StateNotifier<BookingState> {
     for (final wsUrl in urls) {
       try {
         debugPrint("Attempting Booking connection to $wsUrl");
-        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 2));
+        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));
         debugPrint("✅ Booking WebSocket connected successfully to $wsUrl");
         
         if (!mounted) return;
@@ -710,6 +1005,7 @@ class BookingNotifier extends StateNotifier<BookingState> {
           'destLng': location.destLng,
           'dropoffAddress': location.destinationAddress,
           'price': state.price,
+          'fixedOtp': fixedOtp ?? state.otp,
         });
         _webSocket!.add(initialMsg);
 
@@ -744,6 +1040,38 @@ class BookingNotifier extends StateNotifier<BookingState> {
     _handleWebSocketDisconnect();
   }
 
+  // Safe converter: backend sends Prisma Decimal fields as strings OR numbers.
+  double? _toDouble(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v);
+    return null;
+  }
+
+  String _calculateRealEta(double dLat, double dLng, double pLat, double pLng) {
+    const earthRadiusKm = 6371.0;
+    final dLatRad = (pLat - dLat) * (pi / 180.0);
+    final dLngRad = (pLng - dLng) * (pi / 180.0);
+
+    final a = sin(dLatRad / 2) * sin(dLatRad / 2) +
+        cos(dLat * (pi / 180.0)) *
+            cos(pLat * (pi / 180.0)) *
+            sin(dLngRad / 2) *
+            sin(dLngRad / 2);
+    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    final distanceKm = earthRadiusKm * c;
+
+    if (distanceKm <= 0.05) { // 50 meters
+      return "Arrived";
+    }
+
+    final timeMinutes = max(1, (distanceKm / 25.0 * 60).round());
+    if (timeMinutes == 1) {
+      return "1 min";
+    }
+    return "$timeMinutes mins";
+  }
+
   void _handleWebSocketMessage(Map<String, dynamic> data) {
     if (!mounted) return;
     final type = data['type'] as String?;
@@ -751,19 +1079,28 @@ class BookingNotifier extends StateNotifier<BookingState> {
 
     switch (type) {
       case 'driver_matched':
-        final driverName = data['driverName'] as String? ?? "Vikram Singh";
-        final vehicleNumber = data['vehicleNumber'] as String? ?? "UP 32 BK 1234";
-        final vehicleModel = data['vehicleModel'] as String? ?? "Bajaj Pulsar 150";
-        final otp = data['otp'] as String? ?? "4820";
-        final eta = data['eta'] as String? ?? "3 mins";
-        final dLat = (data['driverLat'] as num?)?.toDouble();
-        final dLng = (data['driverLng'] as num?)?.toDouble();
-        final startLat = (data['driverStartLat'] as num?)?.toDouble();
-        final startLng = (data['driverStartLng'] as num?)?.toDouble();
+        final driverName = data['driverName']?.toString() ?? "Your Driver";
+        final driverPhone = data['driverPhone']?.toString() ?? data['phone']?.toString() ?? "+919876543210";
+        final vehicleNumber = data['vehicleNumber']?.toString() ?? "";
+        final vehicleModel = data['vehicleModel']?.toString() ?? "";
+        final otp = data['otp']?.toString() ?? "";
+        final driverPhoto = data['driverPhoto']?.toString() ?? data['photo']?.toString() ?? data['avatarUrl']?.toString();
+        final dLat = _toDouble(data['driverLat']);
+        final dLng = _toDouble(data['driverLng']);
+        final startLat = _toDouble(data['driverStartLat']);
+        final startLng = _toDouble(data['driverStartLng']);
+
+        String eta = data['eta']?.toString() ?? "3 mins";
+        final location = _ref.read(locationProvider);
+        if (dLat != null && dLng != null && location.pickupLat != null && location.pickupLng != null) {
+          eta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
+        }
 
         state = state.copyWith(
           status: RideBookingStatus.driverArriving,
           driverName: driverName,
+          driverPhone: driverPhone,
+          driverPhoto: driverPhoto,
           vehicleNumber: vehicleNumber,
           vehicleModel: vehicleModel,
           otp: otp,
@@ -778,8 +1115,12 @@ class BookingNotifier extends StateNotifier<BookingState> {
       case 'location_update':
         final dLat = (data['lat'] as num?)?.toDouble();
         final dLng = (data['lng'] as num?)?.toDouble();
-        final eta = data['eta'] as String?;
+        var eta = data['eta'] as String?;
         if (dLat != null && dLng != null) {
+          final location = _ref.read(locationProvider);
+          if (location.pickupLat != null && location.pickupLng != null && state.status == RideBookingStatus.driverArriving) {
+            eta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
+          }
           state = state.copyWith(
             driverLat: dLat,
             driverLng: dLng,
@@ -792,6 +1133,14 @@ class BookingNotifier extends StateNotifier<BookingState> {
         state = state.copyWith(
           status: RideBookingStatus.inProgress,
           eta: state.tripDurationEta ?? "12 mins",
+        );
+        break;
+
+      case 'driver_arrived':
+        // Driver is at pickup — keep driverArriving status, UI can show "Driver is here"
+        state = state.copyWith(
+          status: RideBookingStatus.driverArriving,
+          eta: "Arrived",
         );
         break;
 
@@ -856,11 +1205,12 @@ class BookingNotifier extends StateNotifier<BookingState> {
     final driverStartLat = pickupLat + 0.008;
     final driverStartLng = pickupLng - 0.005;
 
+    final profile = _ref.read(userProfileProvider);
     state = state.copyWith(
       status: RideBookingStatus.driverArriving,
       driverName: "Vikram Singh",
       vehicleNumber: vNum,
-      otp: "4820",
+      otp: profile.fixedOtp,
       eta: eta,
       driverLat: driverStartLat,
       driverLng: driverStartLng,
@@ -916,6 +1266,7 @@ class BookingNotifier extends StateNotifier<BookingState> {
   }
 
   void completeRide() {
+    _stopPolling();
     _closeWebSocket();
     final location = _ref.read(locationProvider);
     final metrics = _ref.read(routeMetricsProvider).value;
@@ -962,7 +1313,38 @@ class BookingNotifier extends StateNotifier<BookingState> {
     );
   }
 
+  Future<void> cancelTrip() async {
+    final currentTripId = state.tripId;
+    final ws = _webSocket;
+    final wsConnected = state.webSocketStatus == WebSocketStatus.connected;
+
+    // Immediately stop timers, disconnect sockets, and set status to idle
+    reset();
+
+    // Send cancellation message over websocket if connected
+    if (ws != null && wsConnected) {
+      try {
+        ws.add(jsonEncode({
+          'type': 'cancel_ride',
+          'tripId': currentTripId,
+        }));
+      } catch (_) {}
+    }
+
+    // Perform REST API cancel request in background
+    if (currentTripId != null) {
+      try {
+        await ApiClient().post('/trips/$currentTripId/cancel', {
+          'reason': 'Rider cancelled request',
+        });
+      } catch (e) {
+        debugPrint("Error cancelling trip on REST API: $e");
+      }
+    }
+  }
+
   void reset() {
+    _stopPolling();
     _closeWebSocket();
     _cancelSimTimer();
     state = BookingState(status: RideBookingStatus.idle);
@@ -970,6 +1352,7 @@ class BookingNotifier extends StateNotifier<BookingState> {
 
   @override
   void dispose() {
+    _stopPolling();
     _closeWebSocket();
     _cancelSimTimer();
     super.dispose();
@@ -982,7 +1365,60 @@ final bookingProvider = StateNotifierProvider<BookingNotifier, BookingState>((re
 
 // Trip History Notifier & Provider
 class TripHistoryNotifier extends StateNotifier<List<Map<String, dynamic>>> {
-  TripHistoryNotifier() : super([]) {
+  TripHistoryNotifier() : super([
+    {
+      "id": "TRP-8821",
+      "date": "Today, 2:30 PM",
+      "pickup": "Hazratganj, Lucknow",
+      "destination": "Charbagh Railway Station",
+      "vehicle": "Mr. Rideo Bike",
+      "price": 85.0,
+      "status": "Completed",
+      "driver": "Vikram Singh",
+      "driverRating": 4.9,
+      "duration": "14 min",
+      "distance": "5.2 km",
+    },
+    {
+      "id": "TRP-8744",
+      "date": "Yesterday, 6:15 PM",
+      "pickup": "Phoenix Palassio Mall",
+      "destination": "Indira Nagar, Lucknow",
+      "vehicle": "Mr. Rideo Auto",
+      "price": 140.0,
+      "status": "Completed",
+      "driver": "Ramesh Kumar",
+      "driverRating": 4.8,
+      "duration": "22 min",
+      "distance": "8.7 km",
+    },
+    {
+      "id": "TRP-8610",
+      "date": "24 Jul, 11:00 AM",
+      "pickup": "Lucknow Airport (LKO)",
+      "destination": "Gomti Nagar Phase 2",
+      "vehicle": "Mr. Rideo Cab",
+      "price": 320.0,
+      "status": "Completed",
+      "driver": "Amit Verma",
+      "driverRating": 5.0,
+      "duration": "35 min",
+      "distance": "18.1 km",
+    },
+    {
+      "id": "TRP-8492",
+      "date": "20 Jul, 9:45 AM",
+      "pickup": "Alambagh Bus Terminal",
+      "destination": "Hazratganj Metro Station",
+      "vehicle": "Mr. Rideo Bike",
+      "price": 65.0,
+      "status": "Completed",
+      "driver": "Suresh Yadav",
+      "driverRating": 4.7,
+      "duration": "11 min",
+      "distance": "4.1 km",
+    },
+  ]) {
     fetchTripHistory();
   }
 
@@ -1027,8 +1463,11 @@ class WalletState {
 class WalletNotifier extends StateNotifier<WalletState> {
   WalletNotifier()
       : super(WalletState(
-          balance: 0.0,
-          transactions: [],
+          balance: 345.50,
+          transactions: [
+            "Trip to Office - ₹120.00 deducted",
+            "Added Money via UPI - ₹500.00 added",
+          ],
         )) {
     fetchWallet();
   }
@@ -1090,7 +1529,10 @@ class SosContact {
 }
 
 class SosContactsNotifier extends StateNotifier<List<SosContact>> {
-  SosContactsNotifier() : super([]) {
+  SosContactsNotifier() : super([
+    SosContact(id: "1", name: "Papa (Primary)", phone: "+91 98765 11111"),
+    SosContact(id: "2", name: "Mom", phone: "+91 98765 22222"),
+  ]) {
     fetchContacts();
   }
 
@@ -1156,7 +1598,10 @@ class PaymentMethod {
 }
 
 class PaymentMethodsNotifier extends StateNotifier<List<PaymentMethod>> {
-  PaymentMethodsNotifier() : super([]) {
+  PaymentMethodsNotifier() : super([
+    PaymentMethod(id: "1", type: "upi", label: "Google Pay (anubhav@okaxis)", isDefault: true),
+    PaymentMethod(id: "2", type: "card", label: "HDFC Bank Card •••• 4242"),
+  ]) {
     fetchPaymentMethods();
   }
 
@@ -1240,7 +1685,15 @@ class SupportTicket {
 }
 
 class SupportTicketsNotifier extends StateNotifier<List<SupportTicket>> {
-  SupportTicketsNotifier() : super([]) {
+  SupportTicketsNotifier() : super([
+    SupportTicket(
+      id: "TCK-8821",
+      category: "Refund Issue",
+      message: "Charged twice for Ride #TRP-9812",
+      date: "Yesterday, 4:20 PM",
+      status: "In Review",
+    ),
+  ]) {
     fetchTickets();
   }
 
@@ -1260,13 +1713,21 @@ class SupportTicketsNotifier extends StateNotifier<List<SupportTicket>> {
   }
 
   Future<void> raiseTicket(String category, String message) async {
+    final newTicket = SupportTicket(
+      id: 'TCK-${Random().nextInt(9000) + 1000}',
+      category: category,
+      message: message,
+      date: 'Just now',
+      status: 'Pending',
+    );
+    state = [newTicket, ...state];
+
     try {
       await ApiClient().post('/support/ticket', {
         'category': category,
         'message': message,
       });
     } catch (_) {}
-    await fetchTickets();
   }
 }
 
@@ -1297,14 +1758,17 @@ class CurrentLocationNotifier extends StateNotifier<AsyncValue<Position>> {
   void _init() async {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
       if (!serviceEnabled) {
         state = AsyncValue.error('Location services are disabled.', StackTrace.current);
         return;
       }
 
       LocationPermission permission = await Geolocator.checkPermission();
+      if (!mounted) return;
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
+        if (!mounted) return;
         if (permission == LocationPermission.denied) {
           state = AsyncValue.error('Location permissions are denied', StackTrace.current);
           return;
@@ -1312,12 +1776,14 @@ class CurrentLocationNotifier extends StateNotifier<AsyncValue<Position>> {
       }
 
       if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
         state = AsyncValue.error('Location permissions are permanently denied.', StackTrace.current);
         return;
       }
 
       // Check last known location first for immediate response
       final lastKnown = await Geolocator.getLastKnownPosition();
+      if (!mounted) return;
       if (lastKnown != null) {
         state = AsyncValue.data(lastKnown);
       }
@@ -1338,6 +1804,7 @@ class CurrentLocationNotifier extends StateNotifier<AsyncValue<Position>> {
         );
       });
 
+      if (!mounted) return;
       state = AsyncValue.data(position);
 
       Geolocator.getPositionStream(
@@ -1346,9 +1813,11 @@ class CurrentLocationNotifier extends StateNotifier<AsyncValue<Position>> {
           distanceFilter: 10,
         ),
       ).listen((position) {
+        if (!mounted) return;
         state = AsyncValue.data(position);
       });
     } catch (e, stack) {
+      if (!mounted) return;
       state = AsyncValue.error(e, stack);
     }
   }
@@ -1410,7 +1879,7 @@ class NearbyDriversNotifier extends StateNotifier<List<NearbyDriver>> {
     for (final wsUrl in urls) {
       try {
         debugPrint("Attempting NearbyDrivers connection to $wsUrl");
-        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 2));
+        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));
         debugPrint("✅ NearbyDrivers WebSocket connected successfully to $wsUrl");
         
         _webSocket!.listen(
@@ -1498,8 +1967,9 @@ List<String> _getWebSocketUrls(String pathAndQuery) {
     }
   } catch (_) {}
 
+  urls.add('wss://222.167.207.239.nip.io$pathAndQuery');
+
   final fallbackHosts = [
-    '222.167.207.239',
     if (!kIsWeb && Platform.isAndroid) '10.0.2.2',
     'localhost',
     '127.0.0.1',

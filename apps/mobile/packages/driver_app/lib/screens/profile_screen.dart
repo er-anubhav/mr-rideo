@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared/shared.dart';
 
 import '../providers/driver_state_providers.dart';
@@ -10,6 +14,244 @@ import '../providers/theme_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  ImageProvider _getAvatarImage(String? url) {
+    if (url != null && (url.startsWith('data:image') || url.startsWith('data:application'))) {
+      try {
+        final commaIdx = url.indexOf(',');
+        final base64Data = commaIdx != -1 ? url.substring(commaIdx + 1) : url;
+        return MemoryImage(base64Decode(base64Data));
+      } catch (_) {}
+    }
+    if (url != null && (url.startsWith('http://') || url.startsWith('https://'))) {
+      return NetworkImage(url);
+    }
+    if (url != null && url.isNotEmpty) {
+      try {
+        final file = File(url);
+        if (file.existsSync()) {
+          return FileImage(file);
+        }
+      } catch (_) {}
+    }
+    return const NetworkImage("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150");
+  }
+
+  void _showPhotoUploadOptions(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "Update Profile Photo",
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(LucideIcons.image, color: AppColors.primary, size: 20),
+                ),
+                title: Text(
+                  "Choose from Gallery",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  await Future.delayed(const Duration(milliseconds: 200));
+                  if (context.mounted) {
+                    _uploadPhoto(context, ref, "Gallery");
+                  }
+                },
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(LucideIcons.camera, color: AppColors.primary, size: 20),
+                ),
+                title: Text(
+                  "Take a Photo",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  await Future.delayed(const Duration(milliseconds: 200));
+                  if (context.mounted) {
+                    _uploadPhoto(context, ref, "Camera");
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _uploadPhoto(BuildContext context, WidgetRef ref, String sourceName) async {
+    try {
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: sourceName == "Gallery" ? ImageSource.gallery : ImageSource.camera,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+
+      if (image == null) return;
+
+      await Future.delayed(const Duration(milliseconds: 300));
+
+      String imagePath = image.path;
+      try {
+        final CroppedFile? cropped = await ImageCropper().cropImage(
+          sourcePath: image.path,
+          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: 'Crop Profile Photo',
+              toolbarColor: AppColors.surface,
+              toolbarWidgetColor: AppColors.textPrimary,
+              activeControlsWidgetColor: AppColors.primary,
+              initAspectRatio: CropAspectRatioPreset.square,
+              lockAspectRatio: true,
+              cropStyle: CropStyle.circle,
+            ),
+            IOSUiSettings(
+              title: 'Crop Profile Photo',
+              aspectRatioLockEnabled: true,
+              resetAspectRatioEnabled: false,
+              cropStyle: CropStyle.circle,
+            ),
+          ],
+        );
+
+        if (cropped != null) {
+          imagePath = cropped.path;
+        }
+      } catch (cropErr) {
+        debugPrint('ImageCropper error caught: $cropErr');
+      }
+
+      try {
+        final appDir = await getApplicationDocumentsDirectory();
+        final fileName = 'driver_avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final savedImage = await File(imagePath).copy('${appDir.path}/$fileName');
+        imagePath = savedImage.path;
+      } catch (copyErr) {
+        debugPrint('Failed to copy avatar image to app doc dir: $copyErr');
+      }
+
+      if (!context.mounted) return;
+      BuildContext? dialogContext;
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (dCtx) {
+          dialogContext = dCtx;
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                const CircularProgressIndicator(color: AppColors.primary),
+                const SizedBox(height: 20),
+                Text(
+                  "Updating photo...",
+                  style: GoogleFonts.plusJakartaSans(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+      String newAvatarUrl = imagePath;
+      try {
+        final bytes = await File(imagePath).readAsBytes();
+        final base64Str = base64Encode(bytes);
+        final dataUri = 'data:image/jpeg;base64,$base64Str';
+
+        final response = await ApiClient().post('/profile/upload-avatar', {
+          'imageBase64': base64Str,
+          'contentType': 'image/jpeg',
+        });
+
+        if (response != null && response['status'] == 'success' && response['avatarUrl'] != null) {
+          newAvatarUrl = response['avatarUrl'];
+        } else {
+          newAvatarUrl = dataUri;
+        }
+      } catch (uploadErr) {
+        debugPrint('Avatar upload fallback to base64 dataUri: $uploadErr');
+        try {
+          final bytes = await File(imagePath).readAsBytes();
+          newAvatarUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+        } catch (_) {}
+      }
+
+      ref.read(driverStateProvider.notifier).updateAvatarUrl(newAvatarUrl);
+
+      if (dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      }
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Profile photo updated successfully!")),
+        );
+      }
+    } catch (e) {
+      debugPrint("Error picking/uploading photo: $e");
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to update photo: $e")),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,22 +285,33 @@ class ProfileScreen extends ConsumerWidget {
                 child: Stack(
                   alignment: Alignment.bottomRight,
                   children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: AppColors.surfaceCard,
-                      child: Icon(
-                        LucideIcons.user,
-                        color: AppColors.primary.withValues(alpha: 0.8),
-                        size: 56,
+                    GestureDetector(
+                      onTap: () => _showPhotoUploadOptions(context, ref),
+                      child: CircleAvatar(
+                        radius: 50,
+                        backgroundColor: AppColors.surfaceCard,
+                        backgroundImage: state.avatarUrl != null && state.avatarUrl!.isNotEmpty
+                            ? _getAvatarImage(state.avatarUrl)
+                            : null,
+                        child: (state.avatarUrl == null || state.avatarUrl!.isEmpty)
+                            ? Icon(
+                                LucideIcons.user,
+                                color: AppColors.primary.withValues(alpha: 0.8),
+                                size: 56,
+                              )
+                            : null,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
+                    GestureDetector(
+                      onTap: () => _showPhotoUploadOptions(context, ref),
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(LucideIcons.camera, color: Colors.white, size: 16),
                       ),
-                      child: const Icon(LucideIcons.camera, color: Colors.white, size: 16),
                     ),
                   ],
                 ),
@@ -66,7 +319,7 @@ class ProfileScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               Center(
                 child: Text(
-                  state.riderName ?? "Vikram Singh",
+                  state.driverName ?? state.riderName ?? "Driver Partner",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 20,
                     fontWeight: FontWeight.w400,
@@ -79,9 +332,9 @@ class ProfileScreen extends ConsumerWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppColors.success.withOpacity(0.1),
+                    color: AppColors.success.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.success.withOpacity(0.3)),
+                    border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -135,215 +388,6 @@ class ProfileScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     _buildDocStatusRow("Registration Certificate (RC)", true),
                   ],
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // 4. Help & Support
-              ElevatedButton.icon(
-                onPressed: () => _showDriverHelpModal(context),
-                icon: const Icon(LucideIcons.helpCircle, size: 18, color: Colors.white),
-                label: Text(
-                  "HELP & CUSTOMER CARE",
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  minimumSize: const Size.fromHeight(50),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 5. Logout / Exit
-              OutlinedButton(
-                onPressed: () {
-                  ref.read(driverStateProvider.notifier).toggleDutyStatus();
-                  context.go('/auth/phone');
-                },
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: AppColors.error),
-                  minimumSize: const Size.fromHeight(50),
-                  foregroundColor: AppColors.error,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text("LOG OUT"),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showDriverHelpModal(BuildContext context) {
-    final ticketController = TextEditingController();
-    String category = "PAYOUT";
-    bool isSubmitting = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-            top: 20,
-            left: 24,
-            right: 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Icon(LucideIcons.headphones, color: AppColors.primary, size: 22),
-                  const SizedBox(width: 10),
-                  Text(
-                    "Driver Customer Care",
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                "Raise an inquiry directly to Mr. Rideo Admin Support team.",
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                "Issue Category",
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                value: category,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: AppColors.surfaceCard,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.border),
-                  ),
-                ),
-                dropdownColor: AppColors.surfaceCard,
-                style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
-                items: const [
-                  DropdownMenuItem(value: "PAYOUT", child: Text("Payout & Wallet")),
-                  DropdownMenuItem(value: "RIDE_INCIDENT", child: Text("Ride / Passenger Incident")),
-                  DropdownMenuItem(value: "KYC_DOCS", child: Text("KYC & Document Status")),
-                  DropdownMenuItem(value: "APP_ISSUE", child: Text("App Technical Issue")),
-                ],
-                onChanged: (val) {
-                  if (val != null) setSheetState(() => category = val);
-                },
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: ticketController,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: "Describe your issue or request",
-                  labelStyle: GoogleFonts.plusJakartaSans(color: AppColors.textSecondary, fontSize: 13),
-                  filled: true,
-                  fillColor: AppColors.surfaceCard,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.border),
-                  ),
-                ),
-                style: GoogleFonts.plusJakartaSans(color: AppColors.textPrimary, fontSize: 14),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: isSubmitting
-                      ? null
-                      : () async {
-                          final msg = ticketController.text.trim();
-                          if (msg.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Please describe your issue")),
-                            );
-                            return;
-                          }
-
-                          setSheetState(() => isSubmitting = true);
-                          try {
-                            await ApiClient().post('/support/ticket', {
-                              'category': category,
-                              'subject': 'Driver Care: $category',
-                              'message': msg,
-                            });
-                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("Support ticket submitted to Admin team!"),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            setSheetState(() => isSubmitting = false);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Failed to submit ticket: $e")),
-                              );
-                            }
-                          }
-                        },
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : Text(
-                          "Submit to Admin",
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w400,
-                            color: Colors.white,
-                          ),
-                        ),
                 ),
               ),
             ],

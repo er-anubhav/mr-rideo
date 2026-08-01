@@ -27,6 +27,28 @@ class HomeScreen extends ConsumerWidget {
     final location = ref.watch(locationProvider);
     final history = ref.watch(searchHistoryProvider);
     final bookmarks = ref.watch(bookmarksProvider);
+    final booking = ref.watch(bookingProvider);
+
+    // Auto-navigate to active ride if app is opened/reopened during an active trip
+    ref.listen<BookingState>(bookingProvider, (previous, next) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (next.status == RideBookingStatus.searching) {
+          context.go('/searching-driver');
+        } else if (next.status == RideBookingStatus.driverArriving || next.status == RideBookingStatus.inProgress) {
+          context.go('/tracking');
+        }
+      });
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      if (booking.status == RideBookingStatus.searching) {
+        context.go('/searching-driver');
+      } else if (booking.status == RideBookingStatus.driverArriving || booking.status == RideBookingStatus.inProgress) {
+        context.go('/tracking');
+      }
+    });
 
 
     return Scaffold(

@@ -1,7 +1,7 @@
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
-  schemas  = ["auth", "trip", "payment", "pricing", "kyc"]
+  schemas  = ["auth", "trip", "payment", "pricing", "kyc", "notification"]
 }
 
 generator client {
@@ -40,6 +40,8 @@ model User {
   devices       UserDevice[]
   savedPlaces   SavedPlace[]
   supportTickets SupportTicket[]
+  emergencyContacts EmergencyContact[]
+  notificationPreference NotificationPreference?
 
   @@map("users")
   @@schema("auth")
@@ -120,10 +122,26 @@ model SupportTicket {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
 
   @@index([userId, status])
   @@map("support_tickets")
+  @@schema("auth")
+}
+
+model SupportMessage {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  senderId   String   @map("sender_id") @db.Uuid
+  senderRole String   @map("sender_role") @db.VarChar(20) // RIDER | DRIVER | ADMIN | AGENT
+  message    String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
   @@schema("auth")
 }
 
@@ -403,3 +421,94 @@ model Document {
   @@map("documents")
   @@schema("kyc")
 }
+
+model EmergencyContact {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  name             String   @db.VarChar(100)
+  phone            String   @db.VarChar(15)
+  relationship     String?  @db.VarChar(50)
+  isNotifyWhatsapp Boolean  @default(true) @map("is_notify_whatsapp")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("emergency_contacts")
+  @@schema("auth")
+}
+
+model NotificationPreference {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  whatsappEnabled Boolean  @default(true) @map("whatsapp_enabled")
+  pushEnabled     Boolean  @default(true) @map("push_enabled")
+  smsEnabled      Boolean  @default(true) @map("sms_enabled")
+  quietHoursStart String?  @map("quiet_hours_start") @db.VarChar(5) // e.g. "22:00"
+  quietHoursEnd   String?  @map("quiet_hours_end") @db.VarChar(5)   // e.g. "07:00"
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+  @@schema("auth")
+}
+
+// ============================================================
+// NOTIFICATION SCHEMA
+// ============================================================
+
+model OutboxEvent {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType    String   @map("event_type") @db.VarChar(100)
+  eventVersion String   @default("v1") @map("event_version") @db.VarChar(10)
+  rideId       String?  @map("ride_id") @db.Uuid
+  userId       String?  @map("user_id") @db.Uuid
+  payload      Json
+  status       String   @default("PENDING") @db.VarChar(20) // PENDING | PROCESSED | FAILED
+  attempts     Int      @default(0)
+  lastError    String?  @map("last_error") @db.Text
+  createdAt           DateTime  @default(now()) @map("created_at")
+  processingStartedAt DateTime? @map("processing_started_at")
+  processedAt         DateTime? @map("processed_at")
+
+  @@index([status, createdAt])
+  @@index([status, processingStartedAt])
+  @@map("outbox_events")
+  @@schema("notification")
+}
+
+model NotificationLog {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idempotencyKey    String   @unique @map("idempotency_key") @db.VarChar(128)
+  tripId            String?  @map("trip_id") @db.Uuid
+  userId            String?  @map("user_id") @db.Uuid
+  channel           String   @db.VarChar(20) // WHATSAPP | FCM | SMS
+  recipient         String   @db.VarChar(50)
+  template          String   @db.VarChar(50)
+  status            String   @db.VarChar(20) // DELIVERED | FAILED | SKIPPED
+  provider          String   @db.VarChar(30)
+  providerMessageId String?  @map("provider_message_id") @db.VarChar(100)
+  error             String?  @db.Text
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@index([tripId, channel])
+  @@index([userId])
+  @@map("notification_logs")
+  @@schema("notification")
+}
+
+model WhatsAppSessionBackup {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionKey    String   @unique @map("session_key") @db.VarChar(100)
+  encryptedData String   @map("encrypted_data") @db.Text
+  hmacSignature String   @map("hmac_signature") @db.VarChar(128)
+  version       String   @default("v1") @db.VarChar(10)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("whatsapp_session_backups")
+  @@schema("notification")
+}
+
