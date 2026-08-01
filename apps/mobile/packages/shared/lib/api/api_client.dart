@@ -59,6 +59,30 @@ class ApiClient {
     _authErrorController.add(reason ?? 'Your session has expired or account has been suspended.');
   }
 
+  Future<void> registerDeviceToken({String? fcmToken, String? deviceId}) async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      var storedDeviceId = prefs.getString('saved_device_id');
+      if (storedDeviceId == null || storedDeviceId.isEmpty) {
+        storedDeviceId = 'dev_${DateTime.now().millisecondsSinceEpoch}_${(1000 + (DateTime.now().microsecondsSinceEpoch % 9000))}';
+        await prefs.setString('saved_device_id', storedDeviceId);
+      }
+
+      final devId = deviceId ?? storedDeviceId;
+      final tokenVal = fcmToken ?? 'fcm_$devId';
+
+      await post('/auth/fcm-token', {
+        'fcmToken': tokenVal,
+        'deviceId': devId,
+        'platform': Platform.isAndroid ? 'android' : Platform.isIOS ? 'ios' : 'web',
+        'appVersion': '1.0.0',
+      });
+    } catch (_) {}
+  }
+
   Future<bool> checkUserStatus() async {
     final token = await getToken();
     if (token == null || token.isEmpty) {
@@ -74,6 +98,7 @@ class ApiClient {
           return false;
         }
       }
+      registerDeviceToken();
       return true;
     } catch (e) {
       if (e is ApiException && (e.statusCode == 401 || e.statusCode == 403)) {

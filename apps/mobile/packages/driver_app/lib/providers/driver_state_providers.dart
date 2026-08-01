@@ -283,6 +283,7 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
 
   Future<void> _fetchProfile() async {
     try {
+      ApiClient().registerDeviceToken();
       final prefs = await SharedPreferences.getInstance();
       final localAvatar = prefs.getString('saved_driver_avatar_url');
 
