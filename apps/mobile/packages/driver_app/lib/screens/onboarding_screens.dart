@@ -1199,13 +1199,6 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
             }
           },
         ),
-        actions: [
-          IconButton(
-            icon: Icon(LucideIcons.helpCircle, color: AppColors.primary),
-            tooltip: "Onboarding Help & FAQ",
-            onPressed: () => showDriverOnboardingHelpBottomSheet(context),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Padding(
@@ -1254,37 +1247,6 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
                 progress: _rcProgress,
                 uploaded: _isRcUploaded,
                 onTap: () => _uploadDocument('rc'),
-              ),
-
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: () => showDriverOnboardingHelpBottomSheet(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          "Need help uploading documents or KYC FAQ?",
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                      Icon(LucideIcons.chevronRight, color: AppColors.primary, size: 16),
-                    ],
-                  ),
-                ),
               ),
 
               const Spacer(),
