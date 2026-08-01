@@ -49,6 +49,7 @@ jobs:
         run: |
           cd backend
           npm ci
+          npx prisma generate
           npm run build
 
       - name: Sync Backend Files to VPS

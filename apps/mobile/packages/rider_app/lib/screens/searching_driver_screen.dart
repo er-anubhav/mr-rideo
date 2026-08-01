@@ -45,11 +45,11 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
             next.status == RideBookingStatus.driverArriving) {
           RideMatchedModal.show(
             context,
-            driverName: next.driverName ?? 'Captain Vikram',
-            driverPhone: next.driverPhone ?? '+918888888888',
-            vehicleModel: next.vehicleModel ?? 'Maruti Swift Dzire',
-            vehiclePlate: next.vehicleNumber ?? 'UP32-CB-4321',
-            otp: next.otp ?? '4892',
+            driverName: (next.driverName != null && next.driverName!.isNotEmpty) ? next.driverName! : 'Captain',
+            driverPhone: next.driverPhone ?? '',
+            vehicleModel: next.vehicleModel ?? 'Vehicle',
+            vehiclePlate: next.vehicleNumber ?? '',
+            otp: next.otp ?? '',
             onProceedToTracking: () {
               if (mounted) context.go('/tracking');
             },
