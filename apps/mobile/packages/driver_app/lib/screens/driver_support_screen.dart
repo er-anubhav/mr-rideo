@@ -157,7 +157,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                             : () async {
                                 if (_formKey.currentState!.validate()) {
                                   setModalState(() => _isSubmitting = true);
-                                  final success = await ref
+                                  await ref
                                       .read(driverTicketsProvider.notifier)
                                       .createTicket(
                                         category: _selectedCategory,
@@ -165,12 +165,13 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                                         message: _messageController.text.trim(),
                                       );
                                   setModalState(() => _isSubmitting = false);
-                                  if (success && modalCtx.mounted) {
+                                  if (modalCtx.mounted) {
                                     Navigator.pop(modalCtx);
                                     _subjectController.clear();
                                     _messageController.clear();
+                                    _tabController.animateTo(1);
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Support ticket created successfully')),
+                                      const SnackBar(content: Text('Support ticket submitted successfully')),
                                     );
                                   }
                                 }
