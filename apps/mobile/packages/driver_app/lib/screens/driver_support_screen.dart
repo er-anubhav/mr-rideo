@@ -611,10 +611,13 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: isDriver ? AppColors.primary : Colors.grey.shade200,
+                          color: isDriver ? const Color(0xFF1E293B) : Colors.grey.shade100,
                           borderRadius: BorderRadius.circular(16).copyWith(
                             bottomRight: isDriver ? const Radius.circular(0) : const Radius.circular(16),
                             bottomLeft: !isDriver ? const Radius.circular(0) : const Radius.circular(16),
+                          ),
+                          border: Border.all(
+                            color: isDriver ? const Color(0xFF334155) : Colors.grey.shade300,
                           ),
                         ),
                         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
@@ -626,7 +629,7 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: isDriver ? Colors.amber : Colors.blue.shade800,
+                                color: isDriver ? Colors.white70 : Colors.blue.shade900,
                               ),
                             ),
                             const SizedBox(height: 4),

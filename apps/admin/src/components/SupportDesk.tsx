@@ -322,12 +322,12 @@ export default function SupportDesk() {
                           key={msg.id}
                           className={`p-3 rounded-lg border shadow-sm ${
                             isAdmin
-                              ? 'bg-amber-900/90 border-amber-700 text-amber-50'
-                              : 'bg-slate-900/90 border-slate-700 text-slate-50'
+                              ? 'bg-slate-800 border-slate-700 text-slate-100'
+                              : 'bg-slate-900 border-slate-700 text-slate-100'
                           }`}
                         >
                           <div className="flex items-center justify-between mb-1.5 font-semibold text-[11px]">
-                            <span className={isAdmin ? 'text-amber-300' : 'text-blue-300'}>
+                            <span className={isAdmin ? 'text-emerald-400' : 'text-sky-400'}>
                               {isAdmin ? '👑 Support Admin' : `👤 Customer (${msg.senderRole})`}
                             </span>
                             <span className="text-slate-300 text-[10px] opacity-80">
