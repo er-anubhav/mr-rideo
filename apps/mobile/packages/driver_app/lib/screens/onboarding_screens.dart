@@ -1446,11 +1446,13 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 22),
-          tooltip: "Help & Support",
-          onPressed: () => showDriverOnboardingHelpBottomSheet(context),
-        ),
+        actions: [
+          IconButton(
+            icon: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 22),
+            tooltip: "Help & Support",
+            onPressed: () => showDriverOnboardingHelpBottomSheet(context),
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
