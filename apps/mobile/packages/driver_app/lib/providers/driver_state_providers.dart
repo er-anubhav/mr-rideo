@@ -375,6 +375,9 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
 
   Future<void> toggleDutyStatus() async {
     if (state.dutyStatus == DriverDutyStatus.offline) {
+      final isOk = await ApiClient().checkUserStatus();
+      if (!isOk) return;
+
       // ── Guard: location service must be ON ────────────────────────
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -465,6 +468,18 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
       _sendRegisterDriver();
     } catch (e) {
       debugPrint("WebSocket connect failed: $e");
+      final errorStr = e.toString();
+      if (errorStr.contains('403') || errorStr.contains('401') || errorStr.contains('suspended')) {
+        debugPrint("⛔ Driver account suspended or unauthorized. Halting reconnect.");
+        _reconnectTimer?.cancel();
+        _reconnectAttempts = 0;
+        state = state.copyWith(
+          dutyStatus: DriverDutyStatus.offline,
+          webSocketStatus: WebSocketStatus.disconnected,
+        );
+        ApiClient().checkUserStatus();
+        return;
+      }
       _handleWebSocketDisconnect();
     }
   }
