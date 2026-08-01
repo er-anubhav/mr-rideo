@@ -831,9 +831,31 @@ async function safeDeleteUsers(userIds: string[]) {
         data: { status: 'SUSPENDED' },
       });
 
-      // Instantly disconnect active WebSockets & clean Redis data for suspended users
+      // Instantly trigger FCM push notification, disconnect WebSockets & clean Redis data for suspended users
       for (const uid of userIds) {
         try {
+          // 1. Dispatch immediate FCM Push Notification
+          await FcmService.sendPushNotification(
+            uid,
+            '🛑 Account Suspended',
+            'Your account has been suspended by administration. Contact support for details.',
+            { type: 'account_suspended' }
+          ).catch((e) => logger.warn({ e, uid }, 'Failed to send FCM suspension push notification'));
+
+          // 2. Write Outbox event for notification queue or audit tracking
+          await prisma.outboxEvent.create({
+            data: {
+              eventType: 'AccountSuspended',
+              eventVersion: 'v1',
+              payload: {
+                userId: uid,
+                reason: 'Suspended by admin',
+                timestamp: new Date().toISOString(),
+              },
+            },
+          }).catch(() => {});
+
+          // 3. Disconnect active WebSockets
           const socket = memoryStore.getSocket(uid);
           if (socket) {
             if (socket.readyState === 1) {

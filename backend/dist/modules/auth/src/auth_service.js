@@ -25,6 +25,10 @@ class AuthService {
         }
     }
     static async requestOtp(phone) {
+        const existingUser = await prisma_1.prisma.user.findUnique({ where: { phone } });
+        if (existingUser && existingUser.status === 'SUSPENDED') {
+            throw new errors_1.ForbiddenError('Your account has been suspended by administration. Contact support for assistance.');
+        }
         const isSmsEnabled = await feature_flags_1.FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
         if (!isSmsEnabled) {
             logger_1.logger.info({ phone }, '[FEATURE_FLAG] SERVICE_OTP_SMS_ENABLE is OFF — auto-registering phone without SMS gateway.');
@@ -80,6 +84,10 @@ class AuthService {
         return otp;
     }
     static async verifyOtp(phone, otp, role) {
+        let existingUser = await prisma_1.prisma.user.findUnique({ where: { phone } });
+        if (existingUser && existingUser.status === 'SUSPENDED') {
+            throw new errors_1.ForbiddenError('Your account has been suspended by administration. Contact support for assistance.');
+        }
         const isSmsEnabled = await feature_flags_1.FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
         // Master test OTP bypass when SERVICE_OTP_SMS_ENABLE is OFF or test code provided
         const isTestOtp = !isSmsEnabled || otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
@@ -104,7 +112,7 @@ class AuthService {
                 data: { usedAt: new Date() },
             });
         }
-        let user = await prisma_1.prisma.user.findUnique({ where: { phone } });
+        let user = existingUser;
         if (!user) {
             user = await prisma_1.prisma.user.create({
                 data: {

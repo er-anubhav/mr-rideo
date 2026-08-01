@@ -58,6 +58,22 @@ export async function driverApiRoutes(server: FastifyInstance) {
       const user = (request as any).user;
       const body = (request.body as any) || {};
 
+      if (body.vehicleNumber) {
+        const suspendedDriver = await prisma.driverProfile.findFirst({
+          where: {
+            licencePlate: { equals: body.vehicleNumber.trim(), mode: 'insensitive' },
+            driver: { status: 'SUSPENDED' },
+            NOT: { driverId: user.userId },
+          },
+        });
+
+        if (suspendedDriver) {
+          return reply.code(403).send({
+            error: 'This vehicle number is associated with a suspended driver account. Contact support for assistance.',
+          });
+        }
+      }
+
       if (body.name) {
         await prisma.user.update({
           where: { id: user.userId },

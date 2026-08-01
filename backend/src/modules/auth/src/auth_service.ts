@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../../../shared/config';
-import { UnauthorizedError, TooManyRequestsError, BadRequestError } from '../../../shared/errors';
+import { UnauthorizedError, TooManyRequestsError, BadRequestError, ForbiddenError } from '../../../shared/errors';
 import { prisma } from '../../../shared/prisma';
 import { logger } from '../../../shared/logger';
 import { SmsService } from './sms_service';
@@ -28,6 +28,11 @@ export class AuthService {
   }
 
   public static async requestOtp(phone: string): Promise<string> {
+    const existingUser = await prisma.user.findUnique({ where: { phone } });
+    if (existingUser && existingUser.status === 'SUSPENDED') {
+      throw new ForbiddenError('Your account has been suspended by administration. Contact support for assistance.');
+    }
+
     const isSmsEnabled = await FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
     if (!isSmsEnabled) {
       logger.info({ phone }, '[FEATURE_FLAG] SERVICE_OTP_SMS_ENABLE is OFF — auto-registering phone without SMS gateway.');
@@ -92,6 +97,11 @@ export class AuthService {
   }
 
   public static async verifyOtp(phone: string, otp: string, role: 'RIDER' | 'DRIVER'): Promise<{ token: string; user: UserPayload }> {
+    let existingUser = await prisma.user.findUnique({ where: { phone } });
+    if (existingUser && existingUser.status === 'SUSPENDED') {
+      throw new ForbiddenError('Your account has been suspended by administration. Contact support for assistance.');
+    }
+
     const isSmsEnabled = await FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
     // Master test OTP bypass when SERVICE_OTP_SMS_ENABLE is OFF or test code provided
     const isTestOtp = !isSmsEnabled || otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
@@ -120,7 +130,7 @@ export class AuthService {
       });
     }
 
-    let user = await prisma.user.findUnique({ where: { phone } });
+    let user = existingUser;
     if (!user) {
       user = await prisma.user.create({
         data: {
