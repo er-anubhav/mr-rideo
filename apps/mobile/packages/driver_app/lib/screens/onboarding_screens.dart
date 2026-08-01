@@ -769,6 +769,20 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 
   Future<void> _checkExistingDocuments() async {
     try {
+      final token = await ApiClient().getToken();
+      if (token == null || token.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text("🔑 Session expired. Please sign in to continue."),
+              backgroundColor: AppColors.error,
+            ),
+          );
+          context.go('/auth/phone');
+        }
+        return;
+      }
+
       final res = await ApiClient().get('/kyc/documents');
       if (res != null && res['documents'] is List) {
         final docs = res['documents'] as List;
@@ -793,11 +807,38 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
         }
         if (mounted) setState(() {});
       }
-    } catch (_) {}
+    } catch (e) {
+      final errStr = e.toString();
+      if (errStr.contains("Authorization") || errStr.contains("401") || errStr.contains("Unauthorized")) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text("🔑 Session expired. Please sign in again."),
+              backgroundColor: AppColors.error,
+            ),
+          );
+          context.go('/auth/phone');
+        }
+      }
+    }
   }
 
   Future<void> _uploadDocument(String docType) async {
     if (_isUploading) return;
+
+    final token = await ApiClient().getToken();
+    if (token == null || token.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text("🔑 Session expired. Please sign in again to upload documents."),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      context.go('/auth/phone');
+      return;
+    }
+
     final mappedType = docType == 'dl' ? 'DL' : docType == 'aadhaar' ? 'AADHAAR_FRONT' : 'RC';
 
     try {
@@ -874,12 +915,25 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
           _rcProgress = 0.0;
         }
       });
+
+      final errStr = e.toString();
+      final isAuthErr = errStr.contains("Authorization") || errStr.contains("401") || errStr.contains("Unauthorized") || errStr.contains("token");
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("Upload failed. Please capture a clear image and try again."),
+          content: Text(
+            isAuthErr
+                ? "🔑 Session expired. Please sign in again to upload documents."
+                : "Upload failed: ${errStr.replaceAll('ApiException: ', '')}",
+          ),
           backgroundColor: AppColors.error,
+          duration: const Duration(seconds: 4),
         ),
       );
+
+      if (isAuthErr) {
+        context.go('/auth/phone');
+      }
     }
   }
 
