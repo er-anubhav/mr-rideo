@@ -11,6 +11,7 @@ const errors_1 = require("../../../shared/errors");
 const prisma_1 = require("../../../shared/prisma");
 const logger_1 = require("../../../shared/logger");
 const sms_service_1 = require("./sms_service");
+const feature_flags_1 = require("../../../shared/feature_flags");
 class AuthService {
     static generateToken(payload) {
         return jsonwebtoken_1.default.sign(payload, config_1.config.JWT_SECRET, { expiresIn: '7d' });
@@ -24,6 +25,21 @@ class AuthService {
         }
     }
     static async requestOtp(phone) {
+        const isSmsEnabled = await feature_flags_1.FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
+        if (!isSmsEnabled) {
+            logger_1.logger.info({ phone }, '[FEATURE_FLAG] SERVICE_OTP_SMS_ENABLE is OFF — auto-registering phone without SMS gateway.');
+            let user = await prisma_1.prisma.user.findUnique({ where: { phone } });
+            if (!user) {
+                await prisma_1.prisma.user.create({
+                    data: {
+                        phone,
+                        name: 'Driver User',
+                        role: 'DRIVER',
+                    },
+                }).catch(() => { });
+            }
+            return '1234';
+        }
         // 1. Check for rate limit
         const oneMinuteAgo = new Date(Date.now() - 60000);
         const recentOtp = await prisma_1.prisma.otpCode.findFirst({
@@ -64,8 +80,9 @@ class AuthService {
         return otp;
     }
     static async verifyOtp(phone, otp, role) {
-        // Master test OTP bypass for testing (code 1234, 123456, 0000 or 4820)
-        const isTestOtp = otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
+        const isSmsEnabled = await feature_flags_1.FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
+        // Master test OTP bypass when SERVICE_OTP_SMS_ENABLE is OFF or test code provided
+        const isTestOtp = !isSmsEnabled || otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
         if (!isTestOtp) {
             const codeHash = crypto_1.default.createHash('sha256').update(otp).digest('hex');
             // Find the latest valid OTP

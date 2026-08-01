@@ -5,6 +5,7 @@ import { UnauthorizedError, TooManyRequestsError, BadRequestError } from '../../
 import { prisma } from '../../../shared/prisma';
 import { logger } from '../../../shared/logger';
 import { SmsService } from './sms_service';
+import { FeatureFlags } from '../../../shared/feature_flags';
 
 export interface UserPayload {
   userId: string;
@@ -27,6 +28,22 @@ export class AuthService {
   }
 
   public static async requestOtp(phone: string): Promise<string> {
+    const isSmsEnabled = await FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
+    if (!isSmsEnabled) {
+      logger.info({ phone }, '[FEATURE_FLAG] SERVICE_OTP_SMS_ENABLE is OFF — auto-registering phone without SMS gateway.');
+      let user = await prisma.user.findUnique({ where: { phone } });
+      if (!user) {
+        await prisma.user.create({
+          data: {
+            phone,
+            name: 'Driver User',
+            role: 'DRIVER',
+          },
+        }).catch(() => {});
+      }
+      return '1234';
+    }
+
     // 1. Check for rate limit
     const oneMinuteAgo = new Date(Date.now() - 60000);
     const recentOtp = await prisma.otpCode.findFirst({
@@ -42,7 +59,6 @@ export class AuthService {
 
     // 2. Generate random 4-digit OTP
     const otp = Math.floor(1000 + Math.random() * 9000).toString();
-
 
     // 3. Hash OTP
     const codeHash = crypto.createHash('sha256').update(otp).digest('hex');
@@ -76,8 +92,9 @@ export class AuthService {
   }
 
   public static async verifyOtp(phone: string, otp: string, role: 'RIDER' | 'DRIVER'): Promise<{ token: string; user: UserPayload }> {
-    // Master test OTP bypass for testing (code 1234, 123456, 0000 or 4820)
-    const isTestOtp = otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
+    const isSmsEnabled = await FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
+    // Master test OTP bypass when SERVICE_OTP_SMS_ENABLE is OFF or test code provided
+    const isTestOtp = !isSmsEnabled || otp === '1234' || otp === '123456' || otp === '0000' || otp === '4820';
     if (!isTestOtp) {
       const codeHash = crypto.createHash('sha256').update(otp).digest('hex');
 
