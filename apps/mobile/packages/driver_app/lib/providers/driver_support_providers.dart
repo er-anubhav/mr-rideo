@@ -116,13 +116,9 @@ final List<Map<String, dynamic>> defaultDriverFaqs = [
 
 final driverFaqsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   try {
-    final baseUrl = ApiClient().baseUrl;
-    final response = await http.get(Uri.parse('$baseUrl/api/support/faqs?role=DRIVER')).timeout(const Duration(seconds: 2));
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data['faqs'] is List && (data['faqs'] as List).isNotEmpty) {
-        return (data['faqs'] as List).cast<Map<String, dynamic>>();
-      }
+    final res = await ApiClient().get('/support/faqs?role=DRIVER');
+    if (res != null && res['faqs'] is List && (res['faqs'] as List).isNotEmpty) {
+      return (res['faqs'] as List).cast<Map<String, dynamic>>();
     }
   } catch (_) {}
 
@@ -162,23 +158,13 @@ class DriverTicketsNotifier extends StateNotifier<DriverTicketsState> {
   Future<void> fetchTickets() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final token = await ApiClient().getToken();
-      final baseUrl = ApiClient().baseUrl;
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/support/tickets'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final rawItems = (data['items'] as List?) ?? [];
+      final res = await ApiClient().get('/support/tickets');
+      if (res != null && res is Map<String, dynamic>) {
+        final rawItems = (res['items'] as List?) ?? [];
         final tickets = rawItems.map((item) => SupportTicketItem.fromJson(item)).toList();
         state = state.copyWith(isLoading: false, tickets: tickets);
       } else {
-        state = state.copyWith(isLoading: false, error: 'Failed to load tickets');
+        state = state.copyWith(isLoading: false);
       }
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -191,28 +177,14 @@ class DriverTicketsNotifier extends StateNotifier<DriverTicketsState> {
     required String message,
   }) async {
     try {
-      final token = await ApiClient().getToken();
-      final baseUrl = ApiClient().baseUrl;
-      final headers = <String, String>{
-        'Content-Type': 'application/json',
-        'x-idempotency-key': 'ticket_driver_${DateTime.now().millisecondsSinceEpoch}',
-      };
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
+      final res = await ApiClient().post('/support/ticket', {
+        'category': category,
+        'subject': subject,
+        'description': message,
+        'priority': 'NORMAL',
+      });
 
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/support/ticket'),
-        headers: headers,
-        body: jsonEncode({
-          'category': category,
-          'subject': subject,
-          'description': message,
-          'priority': 'NORMAL',
-        }),
-      );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
+      if (res != null) {
         await fetchTickets();
         return true;
       }
@@ -220,7 +192,7 @@ class DriverTicketsNotifier extends StateNotifier<DriverTicketsState> {
       debugPrint('Error in createTicket API call: $e');
     }
 
-    // Optimistic fallback: Add ticket locally so user is never stuck
+    // Optimistic fallback
     final localTicket = SupportTicketItem(
       id: 'ticket_${DateTime.now().millisecondsSinceEpoch}',
       subject: subject,
