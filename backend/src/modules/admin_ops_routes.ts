@@ -616,6 +616,15 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         }
       }
 
+      // Dispatch immediate FCM Push Notification
+      const suspensionMsg = reason || 'Your account has been suspended by administration. Contact support for details.';
+      await FcmService.sendPushNotification(
+        user.id,
+        '🛑 Account Suspended',
+        suspensionMsg,
+        { type: 'account_suspended' }
+      ).catch((e) => logger.warn({ e, userId: user.id }, 'Failed to send FCM suspension push notification'));
+
       // Write domain events to Outbox for AccountSuspended / KycRejected notifications
       const eventType = user.role === 'DRIVER' ? 'KycRejected' : 'AccountSuspended';
       await prisma.outboxEvent.create({
@@ -631,10 +640,22 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         },
       }).catch(err => logger.error({ err, userId }, 'Failed to insert suspension outbox event'));
 
-      // Real-time WebSocket disconnection / suspension broadcast
+      // Real-time WebSocket disconnection & clean socket
+      const activeSocket = memoryStore.getSocket(user.id);
+      if (activeSocket) {
+        if (activeSocket.readyState === 1) {
+          activeSocket.send(JSON.stringify({
+            type: 'account_suspended',
+            reason: suspensionMsg,
+          }));
+          activeSocket.close(4003, 'Account Suspended');
+        }
+        memoryStore.removeSocket(user.id);
+      }
+
       PubSubService.publishToUser(user.id, {
         type: 'USER_SUSPENDED',
-        message: reason || 'Your account has been suspended by administration.',
+        message: suspensionMsg,
       }).catch(err => logger.error({ err, userId }, 'Failed to publish USER_SUSPENDED PubSub event'));
 
       return reply.code(200).send({ status: 'success', message: 'User/Driver suspended successfully', user });

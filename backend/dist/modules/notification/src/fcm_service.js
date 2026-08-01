@@ -77,6 +77,22 @@ class FcmService {
                     title,
                     body,
                 },
+                android: {
+                    priority: 'high',
+                    notification: {
+                        sound: 'default',
+                        channelId: 'high_importance_channel',
+                        priority: 'high',
+                    },
+                },
+                apns: {
+                    payload: {
+                        aps: {
+                            sound: 'default',
+                            contentAvailable: true,
+                        },
+                    },
+                },
                 data: data || {},
             };
             const response = await (0, messaging_1.getMessaging)().sendEachForMulticast(message);
