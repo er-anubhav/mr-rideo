@@ -555,6 +555,19 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
   }
 
   void _handleWebSocketMessage(Map<String, dynamic> data) {
+    if (data['type'] == 'account_suspended') {
+      final reason = data['reason']?.toString() ?? 'Your account has been suspended by administration.';
+      debugPrint("Driver account suspended: $reason");
+      _reconnectTimer?.cancel();
+      _reconnectAttempts = 0;
+      state = state.copyWith(
+        dutyStatus: DriverDutyStatus.offline,
+        webSocketStatus: WebSocketStatus.disconnected,
+      );
+      _closeWebSocket();
+      ApiClient().clearToken(reason);
+      return;
+    }
     if (data['type'] == 'incoming_dispatch') {
       receiveIncomingRequest(
         tripId: data['tripId']?.toString(),

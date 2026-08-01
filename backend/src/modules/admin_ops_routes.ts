@@ -831,6 +831,25 @@ async function safeDeleteUsers(userIds: string[]) {
         data: { status: 'SUSPENDED' },
       });
 
+      // Instantly disconnect active WebSockets & clean Redis data for suspended users
+      for (const uid of userIds) {
+        try {
+          const socket = memoryStore.getSocket(uid);
+          if (socket) {
+            if (socket.readyState === 1) {
+              socket.send(JSON.stringify({
+                type: 'account_suspended',
+                reason: 'Your account has been suspended by administration.',
+              }));
+              socket.close(4003, 'Account Suspended');
+            }
+            memoryStore.removeSocket(uid);
+          }
+          await redisClient.zrem('drivers:geo', uid).catch(() => {});
+          await redisClient.del(`driver:data:${uid}`).catch(() => {});
+        } catch (_) {}
+      }
+
       return reply.code(200).send({ status: 'success', message: `${result.count} users suspended successfully` });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/bulk-suspend');
