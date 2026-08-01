@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared/shared.dart';
@@ -230,7 +231,6 @@ class DriverTicketsNotifier extends StateNotifier<DriverTicketsState> {
       attachmentCount: 0,
       lastMessage: message,
       createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
     );
     state = state.copyWith(tickets: [localTicket, ...state.tickets]);
     return true;
