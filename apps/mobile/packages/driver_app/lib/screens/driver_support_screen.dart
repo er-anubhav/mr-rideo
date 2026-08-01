@@ -491,18 +491,8 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
 
     setState(() => _isSending = true);
     try {
-      final token = await ApiClient().getToken();
-      final baseUrl = ApiClient().baseUrl;
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/support/ticket/${widget.ticket.id}/reply'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'message': text}),
-      );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
+      final res = await ApiClient().post('/support/ticket/${widget.ticket.id}/reply', {'message': text});
+      if (res != null) {
         _replyController.clear();
         ref.invalidate(ticketMessagesProvider(widget.ticket.id));
       }
@@ -519,6 +509,39 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
         title: Text(widget.ticket.subject),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
+        actions: [
+          if (widget.ticket.status != 'CLOSED' && widget.ticket.status != 'RESOLVED')
+            TextButton.icon(
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Close Support Ticket?'),
+                    content: const Text('Are you sure you want to mark this support ticket as resolved and close it?'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Close Ticket', style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                );
+
+                if (confirm == true && mounted) {
+                  await ref.read(driverTicketsProvider.notifier).closeTicket(widget.ticket.id);
+                  if (mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Ticket closed successfully.')),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(LucideIcons.checkCircle2, size: 16, color: Colors.red),
+              label: const Text('Close Ticket', style: TextStyle(color: Colors.red, fontSize: 13)),
+            ),
+        ],
       ),
       body: Column(
         children: [

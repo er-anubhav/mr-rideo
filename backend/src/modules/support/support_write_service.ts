@@ -176,8 +176,8 @@ export class SupportWriteService {
         update: {},
       });
 
-      // Update ticket status
-      const newStatus = senderRole === 'ADMIN' || senderRole === 'SUPPORT_AGENT' ? 'WAITING' : 'IN_PROGRESS';
+      // Update ticket status (Keep ticket open on replies)
+      const newStatus = ticket.status === 'RESOLVED' || ticket.status === 'CLOSED' ? 'RESOLVED' : 'OPEN';
       await tx.supportTicket.update({
         where: { id: ticketId },
         data: { status: newStatus, updatedAt: new Date() },

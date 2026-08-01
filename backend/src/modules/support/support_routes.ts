@@ -6,6 +6,7 @@ import { idempotencyGuard } from '../../shared/idempotency';
 import { getCorrelationId } from '../../shared/observability';
 import { logger } from '../../shared/logger';
 import { config } from '../../shared/config';
+import { prisma } from '../../shared/prisma';
 
 export async function supportRoutes(server: FastifyInstance): Promise<void> {
   /**
@@ -120,6 +121,23 @@ export async function supportRoutes(server: FastifyInstance): Promise<void> {
   );
 
   /**
+   * POST /api/support/ticket/:ticketId/close
+   * Close a support ticket (user or admin).
+   */
+  server.post(
+    '/api/support/ticket/:ticketId/close',
+    { preValidation: [verifyJwtMiddleware] },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const user = (request as any).user;
+      const { ticketId } = request.params as { ticketId: string };
+      const correlationId = getCorrelationId(request);
+
+      const ticket = await SupportWriteService.closeTicket(ticketId, user.userId, user.role || 'RIDER', correlationId);
+      return reply.code(200).send({ status: 'success', ticket });
+    },
+  );
+
+  /**
    * POST /api/support/upload
    * Mock object storage upload endpoint (returns public metadata URL for attachments).
    */
@@ -151,26 +169,71 @@ export async function supportRoutes(server: FastifyInstance): Promise<void> {
   // ─── ADMIN OPS SUPPORT ENDPOINTS ───
 
   /**
-   * GET /api/admin/support/tickets
-   * Admin queue listing with status/priority filtering.
+   * GET /api/admin/support/tickets & GET /api/admin/tickets
    */
-  server.get(
-    '/api/admin/support/tickets',
-    { preValidation: [verifyJwtMiddleware] },
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      const { status, category, priority, page, limit } = request.query as any;
+  const getAdminTicketsHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { status, category, priority, page, limit } = request.query as any;
 
-      const queue = await SupportReadService.getAdminTicketQueue({
-        status,
-        category,
-        priority,
-        page: page ? parseInt(page, 10) : 1,
-        limit: limit ? parseInt(limit, 10) : 20,
+    const queue = await SupportReadService.getAdminTicketQueue({
+      status,
+      category,
+      priority,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 100,
+    });
+
+    return reply.code(200).send({ status: 'success', ...queue });
+  };
+
+  server.get('/api/admin/support/tickets', { preValidation: [verifyJwtMiddleware] }, getAdminTicketsHandler);
+  server.get('/api/admin/tickets', { preValidation: [verifyJwtMiddleware] }, getAdminTicketsHandler);
+
+  /**
+   * Admin Reply Handler for /api/admin/tickets/:ticketId/reply & aliases
+   */
+  const adminReplyHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = (request as any).user;
+    const { ticketId } = request.params as { ticketId: string };
+    const body = (request.body as any) || {};
+    const replyMessage = body.replyMessage || body.message || '';
+    const status = body.status;
+    const correlationId = getCorrelationId(request);
+
+    let chatMsg = null;
+    if (replyMessage && replyMessage.trim().length > 0) {
+      chatMsg = await SupportWriteService.addReply({
+        ticketId,
+        senderId: user.userId,
+        senderRole: user.role || 'ADMIN',
+        message: replyMessage.trim(),
+        attachments: body.attachments || [],
+        correlationId,
       });
+    }
 
-      return reply.code(200).send({ status: 'success', ...queue });
-    },
-  );
+    if (status) {
+      await prisma.supportTicket.update({
+        where: { id: ticketId },
+        data: { status: status.toUpperCase(), updatedAt: new Date() },
+      });
+    }
+
+    const ticket = await prisma.supportTicket.findUnique({
+      where: { id: ticketId },
+      include: {
+        user: { select: { id: true, name: true, phone: true, role: true } },
+        messages: { orderBy: { createdAt: 'asc' } },
+        attachments: true,
+      },
+    });
+
+    return reply.code(200).send({ status: 'success', ticket, chatMsg });
+  };
+
+  server.post('/api/admin/tickets/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
+  server.patch('/api/admin/tickets/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
+  server.post('/api/admin/support/ticket/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
+  server.patch('/api/admin/tickets/:ticketId', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
 
   /**
    * POST /api/admin/support/ticket/:ticketId/assign

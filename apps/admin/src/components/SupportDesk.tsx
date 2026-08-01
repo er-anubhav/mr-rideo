@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { HelpCircle, Search, MessageSquare, CheckCircle, Clock, XCircle, Send, RefreshCw, User, Phone, Shield, AlertCircle } from 'lucide-react';
+import { HelpCircle, Search, MessageSquare, CheckCircle, CheckCircle2, Clock, XCircle, Send, RefreshCw, User, Phone, Shield, AlertCircle } from 'lucide-react';
 
 interface TicketUser {
   id: string;
@@ -325,17 +325,18 @@ export default function SupportDesk() {
                   <button
                     onClick={() => handleResolveTicket(selectedTicket.id, 'CLOSED')}
                     disabled={submitting}
-                    className="px-4 py-2 border border-slate-500/30 text-slate-400 hover:bg-slate-500/10 rounded-lg text-xs font-medium transition-all"
+                    className="px-4 py-2 border border-red-500/30 text-red-400 hover:bg-red-500/10 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5"
                   >
-                    Close Ticket
+                    <CheckCircle2 size={13} />
+                    {submitting ? 'Updating...' : 'Close Ticket'}
                   </button>
                   <button
-                    onClick={() => handleResolveTicket(selectedTicket.id, 'RESOLVED')}
-                    disabled={submitting}
-                    className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:opacity-90 text-white rounded-lg text-xs font-medium shadow-sm transition-all"
+                    onClick={() => handleResolveTicket(selectedTicket.id, 'OPEN')}
+                    disabled={submitting || !replyText.trim()}
+                    className="flex items-center gap-2 px-5 py-2 bg-[var(--brand)] hover:opacity-90 disabled:opacity-50 text-white rounded-lg text-xs font-medium shadow-sm transition-all"
                   >
                     <Send size={13} />
-                    {submitting ? 'Updating...' : 'Send Reply & Resolve'}
+                    {submitting ? 'Sending...' : 'Send Reply (Keep Open)'}
                   </button>
                 </div>
               </div>

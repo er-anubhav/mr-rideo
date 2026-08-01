@@ -207,6 +207,36 @@ class DriverTicketsNotifier extends StateNotifier<DriverTicketsState> {
     state = state.copyWith(tickets: [localTicket, ...state.tickets]);
     return true;
   }
+
+  Future<bool> closeTicket(String ticketId) async {
+    try {
+      final res = await ApiClient().post('/support/ticket/$ticketId/close', {});
+      if (res != null) {
+        await fetchTickets();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('Error closing ticket: $e');
+    }
+    final updatedTickets = state.tickets.map((t) {
+      if (t.id == ticketId) {
+        return SupportTicketItem(
+          id: t.id,
+          subject: t.subject,
+          category: t.category,
+          description: t.description,
+          status: 'CLOSED',
+          priority: t.priority,
+          attachmentCount: t.attachmentCount,
+          lastMessage: t.lastMessage,
+          createdAt: t.createdAt,
+        );
+      }
+      return t;
+    }).toList();
+    state = state.copyWith(tickets: updatedTickets);
+    return true;
+  }
 }
 
 final driverTicketsProvider = StateNotifierProvider.autoDispose<DriverTicketsNotifier, DriverTicketsState>((ref) {
@@ -214,21 +244,15 @@ final driverTicketsProvider = StateNotifierProvider.autoDispose<DriverTicketsNot
 });
 
 final ticketMessagesProvider = FutureProvider.autoDispose.family<List<SupportMessageItem>, String>((ref, ticketId) async {
-  final token = await ApiClient().getToken();
-  final baseUrl = ApiClient().baseUrl;
-  final response = await http.get(
-    Uri.parse('$baseUrl/api/support/ticket/$ticketId'),
-    headers: {
-      'Authorization': 'Bearer $token',
-      'Content-Type': 'application/json',
-    },
-  );
-
-  if (response.statusCode == 200) {
-    final data = jsonDecode(response.body);
-    final ticketData = data['ticket'];
-    final rawMessages = (ticketData['messages'] as List?) ?? [];
-    return rawMessages.map((m) => SupportMessageItem.fromJson(m)).toList();
-  }
+  try {
+    final res = await ApiClient().get('/support/ticket/$ticketId');
+    if (res != null && res is Map<String, dynamic>) {
+      final ticketData = res['ticket'];
+      if (ticketData != null && ticketData['messages'] is List) {
+        final rawMessages = (ticketData['messages'] as List);
+        return rawMessages.map((m) => SupportMessageItem.fromJson(m)).toList();
+      }
+    }
+  } catch (_) {}
   return [];
 });
