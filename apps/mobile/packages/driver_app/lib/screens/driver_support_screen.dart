@@ -8,7 +8,14 @@ import 'package:shared/shared.dart';
 import '../providers/driver_support_providers.dart';
 
 class DriverSupportScreen extends ConsumerStatefulWidget {
-  const DriverSupportScreen({super.key});
+  final String? initialCategory;
+  final String? initialSubject;
+
+  const DriverSupportScreen({
+    super.key,
+    this.initialCategory,
+    this.initialSubject,
+  });
 
   @override
   ConsumerState<DriverSupportScreen> createState() => _DriverSupportScreenState();
@@ -17,14 +24,14 @@ class DriverSupportScreen extends ConsumerStatefulWidget {
 class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final _formKey = GlobalKey<FormState>();
-  String _selectedCategory = 'EARNINGS';
+  String _selectedCategory = 'ACCOUNT_KYC';
   final _subjectController = TextEditingController();
   final _messageController = TextEditingController();
   bool _isSubmitting = false;
 
   final List<String> _categories = [
-    'EARNINGS',
     'ACCOUNT_KYC',
+    'EARNINGS',
     'RIDE_ISSUES',
     'TECHNICAL',
     'GENERAL',
@@ -34,6 +41,14 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    if (widget.initialCategory != null && widget.initialCategory!.isNotEmpty) {
+      _selectedCategory = widget.initialCategory!;
+    }
+    if (widget.initialSubject != null && widget.initialSubject!.isNotEmpty) {
+      _subjectController.text = widget.initialSubject!;
+    } else {
+      _subjectController.text = 'KYC Verification Assistance';
+    }
   }
 
   @override

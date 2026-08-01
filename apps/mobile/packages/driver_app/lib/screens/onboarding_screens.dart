@@ -1450,7 +1450,7 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
           IconButton(
             icon: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 22),
             tooltip: "Captain Help & Support",
-            onPressed: () => context.push('/support'),
+            onPressed: () => context.push('/support', extra: {'category': 'ACCOUNT_KYC', 'subject': 'KYC Verification Assistance'}),
           ),
         ],
       ),
@@ -1744,7 +1744,7 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
 
               // Help Card
               GestureDetector(
-                onTap: () => context.push('/support'),
+                onTap: () => context.push('/support', extra: {'category': 'ACCOUNT_KYC', 'subject': 'KYC Verification Assistance'}),
                 child: GlassCard(
                   borderRadius: 16,
                   child: Row(

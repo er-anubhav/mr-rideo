@@ -275,7 +275,15 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: '/support',
-      builder: (context, state) => const DriverSupportScreen(),
+      builder: (context, state) {
+        final extraMap = state.extra is Map<String, dynamic> ? state.extra as Map<String, dynamic> : null;
+        final cat = extraMap?['category'] ?? state.uri.queryParameters['category'] ?? 'ACCOUNT_KYC';
+        final subj = extraMap?['subject'] ?? state.uri.queryParameters['subject'] ?? 'KYC Verification Query';
+        return DriverSupportScreen(
+          initialCategory: cat,
+          initialSubject: subj,
+        );
+      },
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) => DriverShellScaffold(
