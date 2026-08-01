@@ -1863,6 +1863,61 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
                     ),
                   ],
                 ),
+              // Verification Screen FAQs Card
+              GlassCard(
+                borderRadius: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            LucideIcons.helpCircle,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          "Verification FAQs",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _buildFaqTile(
+                      question: "How long will my KYC verification take?",
+                      answer: "Verification typically takes 15 minutes to 2 hours. You will receive an instant WhatsApp alert and push notification as soon as your account is activated.",
+                      icon: LucideIcons.clock,
+                    ),
+                    _buildFaqTile(
+                      question: "Do I need to keep the app open?",
+                      answer: "No! You can safely close the app. We will send you an SMS, WhatsApp message, and push notification as soon as your driver account is approved.",
+                      icon: LucideIcons.bell,
+                    ),
+                    _buildFaqTile(
+                      question: "What if I uploaded a wrong document?",
+                      answer: "Tap the 'Edit / Resubmit' button on the Submitted Documents card above to re-upload clear photos of your Driving License, Aadhaar, or RC.",
+                      icon: LucideIcons.fileEdit,
+                    ),
+                    _buildFaqTile(
+                      question: "Who do I contact if verification is delayed?",
+                      answer: "Tap 'Need Help?' below to chat with Partner Support or email driver-support@mrrideo.com.",
+                      icon: LucideIcons.messageCircle,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
 
