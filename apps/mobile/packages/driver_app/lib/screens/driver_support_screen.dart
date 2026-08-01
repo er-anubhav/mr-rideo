@@ -506,40 +506,53 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.ticket.subject),
+        title: Text(
+          widget.ticket.subject,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: Colors.black,
+          ),
+        ),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
+        elevation: 0.5,
         actions: [
           if (widget.ticket.status != 'CLOSED' && widget.ticket.status != 'RESOLVED')
-            TextButton.icon(
-              onPressed: () async {
-                final confirm = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Close Support Ticket?'),
-                    content: const Text('Are you sure you want to mark this support ticket as resolved and close it?'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Close Ticket', style: TextStyle(color: Colors.red)),
-                      ),
-                    ],
-                  ),
-                );
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: 'Close Ticket',
+                onPressed: () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Close Support Ticket?'),
+                      content: const Text('Are you sure you want to mark this support ticket as resolved and close it?'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Close Ticket', style: TextStyle(color: Colors.red)),
+                        ),
+                      ],
+                    ),
+                  );
 
-                if (confirm == true && mounted) {
-                  await ref.read(driverTicketsProvider.notifier).closeTicket(widget.ticket.id);
-                  if (mounted) {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Ticket closed successfully.')),
-                    );
+                  if (confirm == true && mounted) {
+                    await ref.read(driverTicketsProvider.notifier).closeTicket(widget.ticket.id);
+                    if (mounted) {
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Ticket closed successfully.')),
+                      );
+                    }
                   }
-                }
-              },
-              icon: const Icon(LucideIcons.checkCircle2, size: 16, color: Colors.red),
-              label: const Text('Close Ticket', style: TextStyle(color: Colors.red, fontSize: 13)),
+                },
+                icon: const Icon(LucideIcons.checkCircle2, size: 22, color: Colors.red),
+              ),
             ),
         ],
       ),
