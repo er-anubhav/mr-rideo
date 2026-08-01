@@ -7,6 +7,25 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:13082053906:android:9f3214a8db3312712a37cb",
+        "android_client_info": {
+          "package_name": "com.mrrideo.rider_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4vZGgHUa4s9m7gWvHRpGeLcs6lXsgm8c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:13082053906:android:b7afa88893d927a02a37cb",
         "android_client_info": {
           "package_name": "com.arun.docuhealth"
