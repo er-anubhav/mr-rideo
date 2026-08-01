@@ -281,7 +281,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
             data: (faqsList) {
               final rawFaqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
               final faqs = isUnapproved
-                  ? rawFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
+                  ? rawFaqs.where((f) => f['category'] == 'ACCOUNT_KYC' || f['category'] == 'GENERAL').toList()
                   : rawFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
