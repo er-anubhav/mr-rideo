@@ -279,10 +279,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
           // ── Tab 1: FAQs ──
           faqsAsync.when(
             data: (faqsList) {
-              final rawFaqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
-              final faqs = isUnapproved
-                  ? rawFaqs.where((f) => f['category'] == 'ACCOUNT_KYC' || f['category'] == 'GENERAL').toList()
-                  : rawFaqs;
+              final faqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: faqs.length,
@@ -314,14 +311,11 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
               );
             },
             loading: () {
-              final faqs = isUnapproved
-                  ? defaultDriverFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
-                  : defaultDriverFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: faqs.length,
+                itemCount: defaultDriverFaqs.length,
                 itemBuilder: (context, index) {
-                  final faq = faqs[index];
+                  final faq = defaultDriverFaqs[index];
                   return Card(
                     margin: const EdgeInsets.only(bottom: 12),
                     elevation: 1,
@@ -348,14 +342,11 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
               );
             },
             error: (_, __) {
-              final faqs = isUnapproved
-                  ? defaultDriverFaqs.where((f) => f['category'] == 'ACCOUNT_KYC').toList()
-                  : defaultDriverFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: faqs.length,
+                itemCount: defaultDriverFaqs.length,
                 itemBuilder: (context, index) {
-                  final faq = faqs[index];
+                  final faq = defaultDriverFaqs[index];
                   return Card(
                     margin: const EdgeInsets.only(bottom: 12),
                     elevation: 1,
