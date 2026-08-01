@@ -10,6 +10,14 @@ interface TicketUser {
   role: string;
 }
 
+interface SupportMessage {
+  id: string;
+  senderId: string;
+  senderRole: string;
+  message: string;
+  createdAt: string;
+}
+
 interface SupportTicket {
   id: string;
   userId: string;
@@ -20,6 +28,7 @@ interface SupportTicket {
   createdAt: string;
   updatedAt: string;
   user?: TicketUser;
+  messages?: SupportMessage[];
 }
 
 export default function SupportDesk() {
@@ -53,6 +62,8 @@ export default function SupportDesk() {
 
   useEffect(() => {
     fetchTickets();
+    const interval = setInterval(fetchTickets, 5000);
+    return () => clearInterval(interval);
   }, [fetchTickets]);
 
   const handleResolveTicket = async (ticketId: string, status: string = 'RESOLVED') => {
@@ -298,13 +309,32 @@ export default function SupportDesk() {
                 </div>
               </div>
 
-              {/* Ticket Description */}
+              {/* Ticket Conversation History */}
               <div className="my-4">
                 <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider mb-2">
-                  Customer Message & History
+                  Customer Message & Conversation History
                 </p>
-                <div className="p-4 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap max-h-56 overflow-y-auto font-mono">
-                  {selectedTicket.description}
+                <div className="p-4 bg-[var(--bg)] border border-[var(--border)] rounded-lg text-xs leading-relaxed text-[var(--text-primary)] max-h-64 overflow-y-auto space-y-3">
+                  {selectedTicket.messages && selectedTicket.messages.length > 0 ? (
+                    selectedTicket.messages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`p-3 rounded-lg border ${
+                          msg.senderRole === 'ADMIN'
+                            ? 'bg-amber-500/10 border-amber-500/20 text-amber-200'
+                            : 'bg-slate-800/40 border-slate-700/50 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1 font-semibold text-[11px] opacity-80">
+                          <span>{msg.senderRole === 'ADMIN' ? '👑 Support Admin' : `👤 Customer (${msg.senderRole})`}</span>
+                          <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        <p className="whitespace-pre-wrap font-sans text-xs">{msg.message}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="whitespace-pre-wrap font-mono">{selectedTicket.description}</p>
+                  )}
                 </div>
               </div>
 

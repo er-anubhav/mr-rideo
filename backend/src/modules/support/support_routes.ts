@@ -186,10 +186,9 @@ export async function supportRoutes(server: FastifyInstance): Promise<void> {
   };
 
   server.get('/api/admin/support/tickets', { preValidation: [verifyJwtMiddleware] }, getAdminTicketsHandler);
-  server.get('/api/admin/tickets', { preValidation: [verifyJwtMiddleware] }, getAdminTicketsHandler);
 
   /**
-   * Admin Reply Handler for /api/admin/tickets/:ticketId/reply & aliases
+   * Admin Reply Handler for /api/admin/support/ticket/:ticketId/reply & aliases
    */
   const adminReplyHandler = async (request: FastifyRequest, reply: FastifyReply) => {
     const user = (request as any).user;
@@ -230,7 +229,6 @@ export async function supportRoutes(server: FastifyInstance): Promise<void> {
     return reply.code(200).send({ status: 'success', ticket, chatMsg });
   };
 
-  server.post('/api/admin/tickets/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
   server.patch('/api/admin/tickets/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
   server.post('/api/admin/support/ticket/:ticketId/reply', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);
   server.patch('/api/admin/tickets/:ticketId', { preValidation: [verifyJwtMiddleware] }, adminReplyHandler);

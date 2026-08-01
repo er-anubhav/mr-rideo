@@ -182,7 +182,7 @@ export class SupportReadService {
         include: {
           user: { select: { id: true, name: true, phone: true, role: true } },
           attachments: true,
-          messages: { orderBy: { createdAt: 'desc' }, take: 1 },
+          messages: { orderBy: { createdAt: 'asc' } },
         },
         orderBy: [
           { priority: 'desc' },

@@ -924,7 +924,7 @@ async function safeDeleteUsers(userIds: string[]) {
       const updated = await (prisma as any).supportTicket.update({
         where: { id: ticketId },
         data: {
-          status: status || 'RESOLVED',
+          status: status || existing.status || 'OPEN',
         },
       });
 
