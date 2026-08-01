@@ -506,14 +506,17 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 60,
+        titleSpacing: 0,
         title: Text(
           widget.ticket.subject,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Colors.black,
+            fontSize: 16,
+            fontWeight: FontWeight.w400,
+            height: 1.2,
+            color: Colors.black87,
           ),
         ),
         backgroundColor: Colors.white,
