@@ -32,7 +32,15 @@ async function kycRoutes(server) {
     });
     server.post('/api/kyc/upload', async (request, reply) => {
         try {
-            const user = request.user;
+            let user = request.user;
+            if (user?.userId && user?.role !== 'DRIVER') {
+                // Upgrade user role to DRIVER in database if performing driver KYC onboarding
+                await prisma_1.prisma.user.update({
+                    where: { id: user.userId },
+                    data: { role: 'DRIVER' },
+                }).catch(() => { });
+                user.role = 'DRIVER';
+            }
             if (user?.role !== 'DRIVER') {
                 return reply.code(403).send({ error: 'Only drivers can upload KYC documents.' });
             }

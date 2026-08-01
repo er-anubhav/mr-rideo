@@ -1,6 +1,7 @@
 import { config } from '../../../shared/config';
 import { logger } from '../../../shared/logger';
 import { getDistanceKm } from './pricing_service';
+import { FeatureFlags } from '../../../shared/feature_flags';
 
 export interface RouteEstimate {
   distanceKm: number;
@@ -11,7 +12,7 @@ export interface RouteEstimate {
 
 export class MapsService {
   /**
-   * Fetches route data from Ola Maps. Falls back to Haversine straight-line distance if it fails.
+   * Fetches route data from Ola Maps. Falls back to Haversine straight-line distance if it fails or if feature flag is disabled.
    */
   public static async getRoute(
     originLat: number,
@@ -21,6 +22,12 @@ export class MapsService {
     cityId: string
   ): Promise<RouteEstimate> {
     const fallbackEstimate = this.getFallbackEstimate(originLat, originLng, destLat, destLng, cityId);
+
+    const isRoutingEnabled = await FeatureFlags.isEnabled('SERVICE_ROUTING_ENGINE_ENABLE');
+    if (!isRoutingEnabled) {
+      logger.info({ cityId }, '[FEATURE_FLAG] SERVICE_ROUTING_ENGINE_ENABLE is OFF — using Haversine distance fallback');
+      return fallbackEstimate;
+    }
 
     if (!config.OLA_MAPS_API_KEY) {
       logger.warn({ cityId, reason: 'MISSING_API_KEY' }, 'Route estimation fallback triggered');

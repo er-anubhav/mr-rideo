@@ -55,8 +55,14 @@ async function verifyJwtMiddleware(request, reply) {
             if (dbUser.status === 'SUSPENDED') {
                 throw new errors_1.ForbiddenError('ACCOUNT_SUSPENDED: Your account has been suspended by administration');
             }
+            request.user = {
+                ...decoded,
+                role: dbUser.role || decoded.role,
+            };
         }
-        request.user = decoded;
+        else {
+            request.user = decoded;
+        }
     }
     catch (err) {
         if (err instanceof errors_1.AppError) {

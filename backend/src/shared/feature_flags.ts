@@ -117,7 +117,7 @@ const FLAG_REGISTRY: Record<string, FeatureFlagDefinition> = {
     defaultValue: true,
   },
   SERVICE_ROUTING_ENGINE_ENABLE: {
-    description: 'Master switch for OSRM / Google Maps Routing & Fare Engine',
+    description: 'Master switch for Ola Maps Live Routing & Fare Engine',
     defaultValue: true,
   },
   SERVICE_PAYMENT_GATEWAY_ENABLE: {

@@ -4,12 +4,18 @@ exports.MapsService = void 0;
 const config_1 = require("../../../shared/config");
 const logger_1 = require("../../../shared/logger");
 const pricing_service_1 = require("./pricing_service");
+const feature_flags_1 = require("../../../shared/feature_flags");
 class MapsService {
     /**
-     * Fetches route data from Ola Maps. Falls back to Haversine straight-line distance if it fails.
+     * Fetches route data from Ola Maps. Falls back to Haversine straight-line distance if it fails or if feature flag is disabled.
      */
     static async getRoute(originLat, originLng, destLat, destLng, cityId) {
         const fallbackEstimate = this.getFallbackEstimate(originLat, originLng, destLat, destLng, cityId);
+        const isRoutingEnabled = await feature_flags_1.FeatureFlags.isEnabled('SERVICE_ROUTING_ENGINE_ENABLE');
+        if (!isRoutingEnabled) {
+            logger_1.logger.info({ cityId }, '[FEATURE_FLAG] SERVICE_ROUTING_ENGINE_ENABLE is OFF — using Haversine distance fallback');
+            return fallbackEstimate;
+        }
         if (!config_1.config.OLA_MAPS_API_KEY) {
             logger_1.logger.warn({ cityId, reason: 'MISSING_API_KEY' }, 'Route estimation fallback triggered');
             return fallbackEstimate;
