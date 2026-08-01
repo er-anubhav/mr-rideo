@@ -74,6 +74,12 @@ class HomeScreen extends ConsumerWidget {
                 child: _buildIncomingRequestOverlay(context, state, notifier),
               ),
             ),
+
+          // 8. Account Suspended Full-Screen Overlay
+          if (state.isSuspended)
+            Positioned.fill(
+              child: _buildAccountSuspendedOverlay(context, state),
+            ),
         ],
       ),
     );
@@ -175,20 +181,24 @@ class HomeScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                isOffline ? "You are Offline" : "You are Online & Active",
+                state.isSuspended
+                    ? "Account Suspended"
+                    : (isOffline ? "You are Offline" : "You are Online & Active"),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w400,
-                  color: AppColors.textPrimary,
+                  color: state.isSuspended ? AppColors.error : AppColors.textPrimary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            isOffline
-                ? "Go online to receive customer ride dispatches."
-                : "Awaiting incoming passenger pickups in your area.",
+            state.isSuspended
+                ? "Your driver account has been suspended by administration."
+                : (isOffline
+                    ? "Go online to receive customer ride dispatches."
+                    : "Awaiting incoming passenger pickups in your area."),
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AppColors.textSecondary,
@@ -196,12 +206,16 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           ElevatedButton(
-            onPressed: () async => await notifier.toggleDutyStatus(),
+            onPressed: state.isSuspended ? null : () async => await notifier.toggleDutyStatus(),
             style: ElevatedButton.styleFrom(
-              backgroundColor: isOffline ? AppColors.primary : AppColors.error,
+              backgroundColor: state.isSuspended
+                  ? AppColors.surfaceCard
+                  : (isOffline ? AppColors.primary : AppColors.error),
               minimumSize: const Size.fromHeight(36),
             ),
-            child: Text(isOffline ? "GO ONLINE" : "GO OFFLINE"),
+            child: Text(state.isSuspended
+                ? "ACCOUNT SUSPENDED"
+                : (isOffline ? "GO ONLINE" : "GO OFFLINE")),
           ),
         ],
       ),
@@ -350,6 +364,93 @@ class HomeScreen extends ConsumerWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     child: const Text("Accept"),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountSuspendedOverlay(BuildContext context, DriverState state) {
+    return Container(
+      color: Colors.black.withOpacity(0.80),
+      padding: const EdgeInsets.all(24),
+      alignment: Alignment.center,
+      child: GlassCard(
+        padding: const EdgeInsets.all(24),
+        borderRadius: 24,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.15),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                LucideIcons.shieldAlert,
+                color: Colors.redAccent,
+                size: 48,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              "Account Suspended",
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Your driver account has been suspended by administration. You are currently restricted from going online or receiving ride dispatches.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      context.push('/driver-support');
+                    },
+                    icon: const Icon(LucideIcons.headphones, size: 16),
+                    label: const Text("Support"),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      await ApiClient().clearToken();
+                      if (context.mounted) context.go('/auth/phone');
+                    },
+                    icon: const Icon(LucideIcons.logOut, size: 16),
+                    label: const Text("Log Out"),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.redAccent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
                   ),
                 ),
               ],

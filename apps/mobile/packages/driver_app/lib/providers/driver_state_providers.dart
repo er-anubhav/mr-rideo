@@ -36,6 +36,7 @@ enum WebSocketStatus {
 class DriverState {
   final DriverDutyStatus dutyStatus;
   final KycStatus kycStatus;
+  final bool isSuspended;
   
   // KYC Info
   final String? driverName;
@@ -80,6 +81,7 @@ class DriverState {
   DriverState({
     required this.dutyStatus,
     required this.kycStatus,
+    this.isSuspended = false,
     this.driverName,
     this.avatarUrl,
     this.vehicleType,
@@ -115,6 +117,7 @@ class DriverState {
   DriverState copyWith({
     DriverDutyStatus? dutyStatus,
     KycStatus? kycStatus,
+    bool? isSuspended,
     String? driverName,
     String? avatarUrl,
     String? vehicleType,
@@ -151,6 +154,7 @@ class DriverState {
     return DriverState(
       dutyStatus: dutyStatus ?? this.dutyStatus,
       kycStatus: kycStatus ?? this.kycStatus,
+      isSuspended: isSuspended ?? this.isSuspended,
       driverName: driverName ?? this.driverName,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       vehicleType: vehicleType ?? this.vehicleType,
@@ -294,7 +298,10 @@ class DriverStateNotifier extends StateNotifier<DriverState> {
           await prefs.setString('saved_driver_avatar_url', fetchedAvatar);
         }
 
+        final isSuspended = (profile['status'] == 'SUSPENDED' || response['user']?['status'] == 'SUSPENDED');
+
         state = state.copyWith(
+          isSuspended: isSuspended,
           driverName: (profile['name'] ?? profile['driverName']) as String?,
           avatarUrl: targetAvatar,
           vehicleType: profile['vehicleType'] as String?,
