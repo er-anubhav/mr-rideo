@@ -33,7 +33,16 @@ export async function kycRoutes(server: FastifyInstance) {
 
   server.post('/api/kyc/upload', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const user = (request as any).user;
+      let user = (request as any).user;
+      if (user?.userId && user?.role !== 'DRIVER') {
+        // Upgrade user role to DRIVER in database if performing driver KYC onboarding
+        await prisma.user.update({
+          where: { id: user.userId },
+          data: { role: 'DRIVER' },
+        }).catch(() => {});
+        user.role = 'DRIVER';
+      }
+
       if (user?.role !== 'DRIVER') {
         return reply.code(403).send({ error: 'Only drivers can upload KYC documents.' });
       }

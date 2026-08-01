@@ -774,7 +774,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text("🔑 Session expired. Please sign in to continue."),
+              content: const Text("Session expired. Please sign in to continue."),
               backgroundColor: AppColors.error,
             ),
           );

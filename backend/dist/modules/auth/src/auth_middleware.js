@@ -53,7 +53,7 @@ async function verifyJwtMiddleware(request, reply) {
                 throw new errors_1.UnauthorizedError('User account has been deleted');
             }
             if (dbUser.status === 'SUSPENDED') {
-                throw new errors_1.UnauthorizedError('Account is suspended by administrator');
+                throw new errors_1.ForbiddenError('ACCOUNT_SUSPENDED: Your account has been suspended by administration');
             }
         }
         request.user = decoded;

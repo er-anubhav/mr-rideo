@@ -59,9 +59,14 @@ export async function verifyJwtMiddleware(request: FastifyRequest, reply: Fastif
       if (dbUser.status === 'SUSPENDED') {
         throw new ForbiddenError('ACCOUNT_SUSPENDED: Your account has been suspended by administration');
       }
-    }
 
-    (request as any).user = decoded;
+      (request as any).user = {
+        ...decoded,
+        role: dbUser.role || decoded.role,
+      };
+    } else {
+      (request as any).user = decoded;
+    }
   } catch (err: any) {
     if (err instanceof AppError) {
       throw err;

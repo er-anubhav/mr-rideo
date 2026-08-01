@@ -100,6 +100,30 @@ const FLAG_REGISTRY: Record<string, FeatureFlagDefinition> = {
     description: 'Dispatch notifications for Custom Admin Announcements',
     defaultValue: true,
   },
+  SERVICE_OTP_SMS_ENABLE: {
+    description: 'Master switch for Fast2SMS OTP SMS Delivery Service',
+    defaultValue: true,
+  },
+  SERVICE_WHATSAPP_BAILEYS_ENABLE: {
+    description: 'Master switch for WhatsApp Baileys Automated Messaging Engine',
+    defaultValue: true,
+  },
+  SERVICE_FCM_PUSH_ENABLE: {
+    description: 'Master switch for Firebase Cloud Messaging (FCM) Push Service',
+    defaultValue: true,
+  },
+  SERVICE_R2_STORAGE_ENABLE: {
+    description: 'Master switch for Cloudflare R2 / AWS S3 Document & Photo Storage',
+    defaultValue: true,
+  },
+  SERVICE_ROUTING_ENGINE_ENABLE: {
+    description: 'Master switch for OSRM / Google Maps Routing & Fare Engine',
+    defaultValue: true,
+  },
+  SERVICE_PAYMENT_GATEWAY_ENABLE: {
+    description: 'Master switch for Payment Gateway & Online Transactions',
+    defaultValue: true,
+  },
 };
 
 const REDIS_PREFIX = 'feature_flag:';

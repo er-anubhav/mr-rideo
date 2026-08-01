@@ -1,33 +1,58 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FcmService = void 0;
+const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
 const app_1 = require("firebase-admin/app");
 const messaging_1 = require("firebase-admin/messaging");
 const config_1 = require("../../../shared/config");
 const logger_1 = require("../../../shared/logger");
 const prisma_1 = require("../../../shared/prisma");
 let isInitialized = false;
-if (config_1.config.FIREBASE_PROJECT_ID &&
-    config_1.config.FIREBASE_CLIENT_EMAIL &&
-    config_1.config.FIREBASE_PRIVATE_KEY) {
-    try {
+try {
+    let rawJson = null;
+    const defaultKeyPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || path_1.default.join(process.cwd(), 'firebase-service-account.json');
+    if (fs_1.default.existsSync(defaultKeyPath)) {
+        try {
+            rawJson = JSON.parse(fs_1.default.readFileSync(defaultKeyPath, 'utf8'));
+        }
+        catch (e) {
+            logger_1.logger.error({ err: e }, 'Failed to parse firebase-service-account.json file');
+        }
+    }
+    if (!rawJson && process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
+        const jsonStr = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64.trim(), 'base64').toString('utf8');
+        rawJson = JSON.parse(jsonStr);
+    }
+    else if (!rawJson && process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+        rawJson = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    }
+    else if (!rawJson &&
+        config_1.config.FIREBASE_PROJECT_ID &&
+        config_1.config.FIREBASE_CLIENT_EMAIL &&
+        config_1.config.FIREBASE_PRIVATE_KEY) {
+        rawJson = {
+            project_id: config_1.config.FIREBASE_PROJECT_ID,
+            client_email: config_1.config.FIREBASE_CLIENT_EMAIL,
+            private_key: config_1.config.FIREBASE_PRIVATE_KEY,
+        };
+    }
+    if (rawJson) {
         (0, app_1.initializeApp)({
-            credential: (0, app_1.cert)({
-                projectId: config_1.config.FIREBASE_PROJECT_ID,
-                clientEmail: config_1.config.FIREBASE_CLIENT_EMAIL,
-                // Replace literal \n with actual newlines if passed in ENV
-                privateKey: config_1.config.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
-            }),
+            credential: (0, app_1.cert)(rawJson),
         });
         isInitialized = true;
-        logger_1.logger.info('Firebase Admin initialized successfully.');
+        logger_1.logger.info(`Firebase Admin initialized successfully for project: ${rawJson.project_id || rawJson.projectId}`);
     }
-    catch (err) {
-        logger_1.logger.error(err, 'Failed to initialize Firebase Admin');
+    else {
+        logger_1.logger.warn('Firebase Admin credentials missing. Push notifications are disabled.');
     }
 }
-else {
-    logger_1.logger.warn('Firebase Admin credentials missing. Push notifications are disabled.');
+catch (err) {
+    logger_1.logger.error(err, 'Failed to initialize Firebase Admin');
 }
 class FcmService {
     static isConfigured() {

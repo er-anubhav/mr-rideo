@@ -209,6 +209,61 @@ export const NotificationControlCenter: React.FC = () => {
             </div>
           </div>
 
+          {/* External Infrastructure & Service Master Switches */}
+          <div>
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+              <ShieldAlert size={14} className="text-purple-600" /> External Infrastructure & Service Switches
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {Object.entries(flags)
+                .filter(([key]) => key.startsWith('SERVICE_'))
+                .map(([key, flag]) => {
+                  const serviceName = key.replace('SERVICE_', '').replace('_ENABLE', '');
+                  return (
+                    <div
+                      key={key}
+                      className={`p-4 rounded-xl border transition-all flex flex-col justify-between ${
+                        flag.enabled
+                          ? 'bg-white border-slate-200 shadow-2xs hover:border-slate-300'
+                          : 'bg-rose-50/50 border-rose-200'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-200">
+                            {serviceName}
+                          </span>
+                          <span
+                            className={`text-[9px] font-semibold px-2 py-0.5 rounded-full ${
+                              flag.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900 font-bold'
+                            }`}
+                          >
+                            {flag.enabled ? 'ONLINE' : 'OFFLINE'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 font-medium leading-relaxed">{flag.description}</p>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span className="font-mono text-[10px]">Source: {flag.source}</span>
+                        <button
+                          onClick={() => handleToggleFlag(key, flag.enabled)}
+                          disabled={updatingKey === key}
+                          className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                            flag.enabled
+                              ? 'bg-slate-900 text-white hover:bg-slate-800'
+                              : 'bg-rose-600 text-white hover:bg-rose-700'
+                          }`}
+                        >
+                          {updatingKey === key ? '...' : flag.enabled ? 'Turn Off' : 'Turn On'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
           {/* Per-Service Event Controls Matrix */}
           <div>
             <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">

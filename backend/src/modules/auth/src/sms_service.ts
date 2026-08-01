@@ -1,12 +1,19 @@
 import { config } from '../../../shared/config';
 import { logger } from '../../../shared/logger';
+import { FeatureFlags } from '../../../shared/feature_flags';
 
 export class SmsService {
   /**
    * Sends an OTP via Fast2SMS using the provided phone number and OTP code.
-   * If USE_MOCK_OTP is enabled or FAST2SMS_API_KEY is missing, it will bypass sending and log the OTP.
+   * Checks runtime feature flag SERVICE_OTP_SMS_ENABLE before dispatching.
    */
   public static async sendOtp(phone: string, otp: string): Promise<boolean> {
+    const isSmsEnabled = await FeatureFlags.isEnabled('SERVICE_OTP_SMS_ENABLE');
+    if (!isSmsEnabled) {
+      logger.info({ phone, otp }, '[FEATURE_FLAG] SERVICE_OTP_SMS_ENABLE is OFF — Fast2SMS OTP dispatch bypassed. Use test OTP (1234) or WhatsApp.');
+      return true;
+    }
+
     if (!config.FAST2SMS_API_KEY) {
       logger.error({ phone }, 'FAST2SMS_API_KEY is not configured in environment variables');
       return false;
