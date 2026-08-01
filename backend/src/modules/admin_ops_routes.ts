@@ -1238,7 +1238,7 @@ async function safeDeleteUsers(userIds: string[]) {
       requireAdmin(request);
       const allFlags = await FeatureFlags.getAll();
       const notifFlags = Object.entries(allFlags)
-        .filter(([key]) => key.startsWith('NOTIF_'))
+        .filter(([key]) => key.startsWith('NOTIF_') || key.startsWith('SERVICE_'))
         .reduce((acc, [key, val]) => {
           acc[key] = val;
           return acc;
