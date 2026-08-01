@@ -15,7 +15,6 @@ import { verifyJwtMiddleware } from './modules/auth';
 
 import { OutboxRelayWorker } from './modules/notification/outbox/outbox_relay';
 import { WhatsAppConnectionManager } from './modules/notification/whatsapp/connection_manager';
-import { registerWhatsAppAdminRoutes } from './modules/notification/routes/whatsapp_admin_routes';
 
 export async function createServer() {
   PubSubService.initialize();
@@ -232,7 +231,6 @@ function getGitCommitInfo() {
   await server.register((await import('./modules/user_api')).userApiRoutes);
   await server.register((await import('./modules/driver_api')).driverApiRoutes);
   await server.register((await import('./modules/admin_ops_routes')).adminOpsRoutes);
-  await registerWhatsAppAdminRoutes(server);
 
   // Register Ride Tracking WebSocket handler
   server.route({

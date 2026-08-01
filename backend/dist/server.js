@@ -53,7 +53,6 @@ const prisma_1 = require("./shared/prisma");
 const auth_2 = require("./modules/auth");
 const outbox_relay_1 = require("./modules/notification/outbox/outbox_relay");
 const connection_manager_1 = require("./modules/notification/whatsapp/connection_manager");
-const whatsapp_admin_routes_1 = require("./modules/notification/routes/whatsapp_admin_routes");
 async function createServer() {
     notification_1.PubSubService.initialize();
     // Initialize WhatsApp Baileys connection and Outbox Relay Worker
@@ -250,7 +249,6 @@ async function createServer() {
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/user_api')))).userApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/driver_api')))).driverApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/admin_ops_routes')))).adminOpsRoutes);
-    await (0, whatsapp_admin_routes_1.registerWhatsAppAdminRoutes)(server);
     // Register Ride Tracking WebSocket handler
     server.route({
         method: 'GET',

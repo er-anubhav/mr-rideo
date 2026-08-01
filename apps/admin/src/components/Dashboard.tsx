@@ -10,6 +10,7 @@ import PricingConfigurator from './PricingConfigurator';
 import UserManagement from './UserManagement';
 import OperationsDashboard from './OperationsDashboard';
 import SupportDesk from './SupportDesk';
+import { WhatsAppGateway } from './WhatsAppGateway';
 import { ServerLogsTerminal } from './ServerLogsTerminal';
 
 import { getApiBaseUrl } from '../utils/apiBase';
@@ -267,12 +268,13 @@ function ViewDocsModal({
 }
 
 /* ---- Derive section from URL ---- */
-function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' | 'terminal' {
+function getSectionFromPath(): 'dashboard' | 'kyc' | 'payments' | 'trips' | 'live-dispatch' | 'pricing' | 'users' | 'support' | 'whatsapp' | 'terminal' {
   const path = window.location.pathname.toLowerCase();
   if (path.includes('live-dispatch')) return 'live-dispatch';
   if (path.includes('pricing')) return 'pricing';
   if (path.includes('users')) return 'users';
   if (path.includes('support')) return 'support';
+  if (path.includes('whatsapp')) return 'whatsapp';
   if (path.includes('terminal')) return 'terminal';
   if (path.includes('payment')) return 'payments';
   if (path.includes('trip')) return 'trips';
@@ -556,6 +558,7 @@ export default function Dashboard() {
   if (section === 'pricing') return <PricingConfigurator />;
   if (section === 'users') return <UserManagement />;
   if (section === 'support') return <SupportDesk />;
+  if (section === 'whatsapp') return <WhatsAppGateway />;
   if (section === 'terminal') return <ServerLogsTerminal />;
 
   return (

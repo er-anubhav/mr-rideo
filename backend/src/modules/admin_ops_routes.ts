@@ -9,6 +9,8 @@ import { memoryStore } from '../state/memory_store';
 import { activeRiderSubscriptions } from './notification/src/ws_handler';
 import { MatchingService } from './matching';
 import { getDistanceKm } from './pricing';
+import { WhatsAppConnectionManager } from './notification/whatsapp/connection_manager';
+import { notificationQueue } from './notification/queue/notification_queue';
 
 const requireAdmin = (request: FastifyRequest) => {
   const user = (request as any).user;
@@ -954,6 +956,135 @@ async function safeDeleteUsers(userIds: string[]) {
       });
     } catch (err: any) {
       logger.error(err, 'Error in GET /api/admin/terminal/logs');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 12. GET /api/admin/whatsapp/health
+  server.get('/api/admin/whatsapp/health', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const connManager = WhatsAppConnectionManager.getInstance();
+      const health = connManager.getHealth();
+      const queueJobCounts = await notificationQueue.getJobCounts('active', 'completed', 'failed', 'delayed', 'waiting');
+
+      return reply.send({
+        success: true,
+        whatsapp: health,
+        queue: queueJobCounts,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/whatsapp/health');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 13. GET /api/admin/whatsapp/qr
+  server.get('/api/admin/whatsapp/qr', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const connManager = WhatsAppConnectionManager.getInstance();
+      const qrData = connManager.getQrCode();
+
+      reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      reply.header('Pragma', 'no-cache');
+      reply.header('Expires', '0');
+
+      if (!qrData) {
+        const health = connManager.getHealth();
+        if (health.authenticated) {
+          return reply.send({
+            success: true,
+            message: 'WhatsApp session is already authenticated and active.',
+            authenticated: true,
+          });
+        }
+        return reply.status(404).send({
+          success: false,
+          message: 'QR code is not currently available. Ensure socket is initializing.',
+        });
+      }
+
+      return reply.send({
+        success: true,
+        qrBase64: qrData,
+        expiresInSeconds: 30,
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/whatsapp/qr');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 14. POST /api/admin/whatsapp/reconnect
+  server.post('/api/admin/whatsapp/reconnect', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const connManager = WhatsAppConnectionManager.getInstance();
+      await connManager.forceReconnect();
+      return reply.send({
+        success: true,
+        message: 'WhatsApp socket reconnect initiated.',
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/whatsapp/reconnect');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 15. POST /api/admin/whatsapp/logout
+  server.post('/api/admin/whatsapp/logout', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const connManager = WhatsAppConnectionManager.getInstance();
+      await connManager.logout();
+      return reply.send({
+        success: true,
+        message: 'WhatsApp session logged out successfully.',
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/whatsapp/logout');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 16. POST /api/admin/notifications/broadcast
+  server.post('/api/admin/notifications/broadcast', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { targetUserId, phone, title, body, mediaUrl } = (request.body as any) || {};
+
+      if (!title || !body) {
+        return reply.status(400).send({ error: 'Title and body are required for broadcast notification' });
+      }
+
+      let recipientUser = null;
+      if (targetUserId) {
+        recipientUser = await prisma.user.findUnique({ where: { id: targetUserId } });
+      }
+
+      const outboxEvent = await prisma.outboxEvent.create({
+        data: {
+          eventType: 'CustomBroadcast',
+          eventVersion: 'v1',
+          userId: targetUserId || null,
+          payload: {
+            phone: phone || recipientUser?.phone || '',
+            title,
+            body,
+            mediaUrl,
+          },
+        },
+      });
+
+      return reply.send({
+        success: true,
+        message: 'Personalized broadcast event created in Outbox for dispatch.',
+        eventId: outboxEvent.id,
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/notifications/broadcast');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });
