@@ -72,9 +72,13 @@ export class FcmService {
         where: { userId, isActive: true },
       });
 
-      if (devices.length === 0) return;
+      const validDevices = devices.filter((d: any) => d.fcmToken && !d.fcmToken.startsWith('fcm_dev_'));
+      if (validDevices.length === 0) {
+        logger.info({ userId }, '[FCM] User has no valid Google FCM registration token (placeholder fcm_dev_ tokens filtered).');
+        return;
+      }
 
-      const tokens = devices.map((d: any) => d.fcmToken);
+      const tokens = validDevices.map((d: any) => d.fcmToken);
 
       const message: MulticastMessage = {
         tokens,
