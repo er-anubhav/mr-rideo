@@ -17,9 +17,10 @@ import '../screens/user_profile_screens.dart';
 import '../screens/trip_history_screen.dart';
 import '../screens/rider_support_screen.dart';
 
+import 'dart:async';
 import '../widgets/location_gate.dart';
 
-class RiderShellScaffold extends ConsumerWidget {
+class RiderShellScaffold extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   final String location;
 
@@ -30,114 +31,154 @@ class RiderShellScaffold extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RiderShellScaffold> createState() => _RiderShellScaffoldState();
+}
+
+class _RiderShellScaffoldState extends ConsumerState<RiderShellScaffold> {
+  StreamSubscription<String>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSub = ApiClient.authErrorStream.listen((reason) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(reason),
+            backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        context.go('/auth/phone');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  void _onTabTap(int index, int selectedIndex) async {
+    final isValid = await ApiClient().checkUserStatus();
+    if (!isValid) {
+      if (mounted) context.go('/auth/phone');
+      return;
+    }
+    widget.navigationShell.goBranch(index, initialLocation: index == selectedIndex);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(themeProvider);
-    final selectedIndex = navigationShell.currentIndex;
+    final selectedIndex = widget.navigationShell.currentIndex;
 
     return LocationGate(
       child: Scaffold(
         backgroundColor: AppColors.surface,
-        body: navigationShell,
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          height: 68,
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppColors.border, width: 1),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const numTabs = 4;
-              final tabWidth = constraints.maxWidth / numTabs;
-              final indicatorLeft = selectedIndex * tabWidth;
+        body: widget.navigationShell,
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            height: 68,
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: AppColors.border, width: 1),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const numTabs = 4;
+                final tabWidth = constraints.maxWidth / numTabs;
+                final indicatorLeft = selectedIndex * tabWidth;
 
-              return Stack(
-                children: [
-                  // Sliding Active Tab Gradient Purple Border Indicator
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 350),
-                    curve: const Cubic(0.25, 1.0, 0.5, 1.0),
-                    left: indicatorLeft,
-                    top: 1,
-                    bottom: 1,
-                    width: tabWidth,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.all(1.5),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFF7C3AED),
-                            Color(0xFFA855F7),
-                            Color(0xFFEC4899),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+                return Stack(
+                  children: [
+                    // Sliding Active Tab Gradient Purple Border Indicator
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 350),
+                      curve: const Cubic(0.25, 1.0, 0.5, 1.0),
+                      left: indicatorLeft,
+                      top: 1,
+                      bottom: 1,
+                      width: tabWidth,
                       child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.all(1.5),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(18.5),
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFF7C3AED),
+                              Color(0xFFA855F7),
+                              Color(0xFFEC4899),
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(18.5),
+                          ),
                         ),
                       ),
                     ),
-                  ),
 
-                  // Tab Items Layer
-                  Row(
-                    children: [
-                      _buildNavItem(
-                        context,
-                        ref,
-                        index: 0,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.car,
-                        label: "Home",
-                        onTap: () => navigationShell.goBranch(0, initialLocation: 0 == selectedIndex),
-                      ),
-                      _buildNavItem(
-                        context,
-                        ref,
-                        index: 1,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.history,
-                        label: "Activity",
-                        onTap: () => navigationShell.goBranch(1, initialLocation: 1 == selectedIndex),
-                      ),
-                      _buildNavItem(
-                        context,
-                        ref,
-                        index: 2,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.wallet,
-                        label: "Wallet",
-                        onTap: () => navigationShell.goBranch(2, initialLocation: 2 == selectedIndex),
-                      ),
-                      _buildNavItem(
-                        context,
-                        ref,
-                        index: 3,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.user,
-                        label: "Profile",
-                        onTap: () => navigationShell.goBranch(3, initialLocation: 3 == selectedIndex),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
+                    // Tab Items Layer
+                    Row(
+                      children: [
+                        _buildNavItem(
+                          context,
+                          ref,
+                          index: 0,
+                          selectedIndex: selectedIndex,
+                          icon: LucideIcons.car,
+                          label: "Home",
+                          onTap: () => _onTabTap(0, selectedIndex),
+                        ),
+                        _buildNavItem(
+                          context,
+                          ref,
+                          index: 1,
+                          selectedIndex: selectedIndex,
+                          icon: LucideIcons.history,
+                          label: "Activity",
+                          onTap: () => _onTabTap(1, selectedIndex),
+                        ),
+                        _buildNavItem(
+                          context,
+                          ref,
+                          index: 2,
+                          selectedIndex: selectedIndex,
+                          icon: LucideIcons.wallet,
+                          label: "Wallet",
+                          onTap: () => _onTabTap(2, selectedIndex),
+                        ),
+                        _buildNavItem(
+                          context,
+                          ref,
+                          index: 3,
+                          selectedIndex: selectedIndex,
+                          icon: LucideIcons.user,
+                          label: "Profile",
+                          onTap: () => _onTabTap(3, selectedIndex),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
-    ),
     );
+  }
   }
 
   Widget _buildNavItem(

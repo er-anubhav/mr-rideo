@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { Bell, Smartphone, Users, RefreshCw, Send, CheckCircle, AlertTriangle, ShieldCheck, Zap } from 'lucide-react';
+import { Bell, Smartphone, Users, RefreshCw, Send, CheckCircle, AlertTriangle, ShieldCheck, Zap, Power, Sliders, ToggleLeft, ToggleRight } from 'lucide-react';
 import { getApiBaseUrl } from '../utils/apiBase';
 
 interface FcmStatus {
@@ -27,6 +27,11 @@ export const FcmGateway: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Notification Feature Flags State
+  const [flags, setFlags] = useState<Record<string, { description: string; enabled: boolean; source: string }> | null>(null);
+  const [flagsLoading, setFlagsLoading] = useState(false);
+  const [updatingFlagKey, setUpdatingFlagKey] = useState<string | null>(null);
+
   const fetchFcmStatus = useCallback(async () => {
     try {
       setError(null);
@@ -44,11 +49,54 @@ export const FcmGateway: React.FC = () => {
     }
   }, []);
 
+  const fetchNotificationFlags = useCallback(async () => {
+    try {
+      setFlagsLoading(true);
+      const token = localStorage.getItem('adminToken') || localStorage.getItem('admin_token') || sessionStorage.getItem('adminToken') || sessionStorage.getItem('admin_token');
+      const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
+
+      const res = await axios.get(`${getApiBaseUrl()}/admin/notifications/flags`, { headers: authHeader });
+      if (res.data?.success) {
+        setFlags(res.data.flags);
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch notification feature flags:', err);
+    } finally {
+      setFlagsLoading(false);
+    }
+  }, []);
+
+  const handleToggleFlag = async (flagKey: string, currentStatus: boolean) => {
+    try {
+      setUpdatingFlagKey(flagKey);
+      const token = localStorage.getItem('adminToken') || localStorage.getItem('admin_token') || sessionStorage.getItem('adminToken') || sessionStorage.getItem('admin_token');
+      const authHeader = token ? { Authorization: `Bearer ${token}` } : {};
+
+      const res = await axios.put(
+        `${getApiBaseUrl()}/admin/notifications/flags`,
+        { flags: { [flagKey]: !currentStatus } },
+        { headers: authHeader }
+      );
+
+      if (res.data?.success) {
+        setFlags(res.data.flags);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to update feature flag');
+    } finally {
+      setUpdatingFlagKey(null);
+    }
+  };
+
   useEffect(() => {
     fetchFcmStatus();
-    const interval = setInterval(fetchFcmStatus, 10000);
+    fetchNotificationFlags();
+    const interval = setInterval(() => {
+      fetchFcmStatus();
+      fetchNotificationFlags();
+    }, 10000);
     return () => clearInterval(interval);
-  }, [fetchFcmStatus]);
+  }, [fetchFcmStatus, fetchNotificationFlags]);
 
   const handleSendPush = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -467,6 +515,180 @@ export const FcmGateway: React.FC = () => {
               Live push card preview
             </div>
           </div>
+        </div>
+
+        {/* --- Notification Master & Per-Service Dispatch Feature Flags Matrix --- */}
+        <div className="mt-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+                <Sliders size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Notification System Dispatch Controls</h3>
+                <p className="text-xs text-slate-500">Real-time Redis runtime feature flags for FCM, WhatsApp, and individual service events.</p>
+              </div>
+            </div>
+            {flagsLoading && <RefreshCw size={14} className="animate-spin text-slate-400" />}
+          </div>
+
+          {flags ? (
+            <div className="space-y-6">
+              {/* Master System Switch Banner */}
+              {flags['NOTIF_MASTER_ENABLE'] && (
+                <div
+                  className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
+                    flags['NOTIF_MASTER_ENABLE'].enabled
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`p-2.5 rounded-full ${
+                        flags['NOTIF_MASTER_ENABLE'].enabled ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      <Power size={20} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold tracking-tight">System Notification Master Switch</span>
+                        <span
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                            flags['NOTIF_MASTER_ENABLE'].enabled
+                              ? 'bg-emerald-200 text-emerald-900'
+                              : 'bg-rose-200 text-rose-900'
+                          }`}
+                        >
+                          {flags['NOTIF_MASTER_ENABLE'].enabled ? 'ALL DISPATCHES ONLINE' : 'PAUSED SYSTEM-WIDE'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {flags['NOTIF_MASTER_ENABLE'].description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleToggleFlag('NOTIF_MASTER_ENABLE', flags['NOTIF_MASTER_ENABLE'].enabled)}
+                    disabled={updatingFlagKey === 'NOTIF_MASTER_ENABLE'}
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all ${
+                      flags['NOTIF_MASTER_ENABLE'].enabled
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        : 'bg-rose-600 hover:bg-rose-700 text-white'
+                    }`}
+                  >
+                    {updatingFlagKey === 'NOTIF_MASTER_ENABLE' ? (
+                      <RefreshCw size={14} className="animate-spin" />
+                    ) : flags['NOTIF_MASTER_ENABLE'].enabled ? (
+                      <ToggleRight size={18} />
+                    ) : (
+                      <ToggleLeft size={18} />
+                    )}
+                    {flags['NOTIF_MASTER_ENABLE'].enabled ? 'Master ON' : 'Master OFF'}
+                  </button>
+                </div>
+              )}
+
+              {/* Global Channels Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {['NOTIF_FCM_GLOBAL_ENABLE', 'NOTIF_WHATSAPP_GLOBAL_ENABLE'].map((flagKey) => {
+                  const flag = flags[flagKey];
+                  if (!flag) return null;
+                  const isFcm = flagKey.includes('FCM');
+
+                  return (
+                    <div
+                      key={flagKey}
+                      className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`p-2 rounded-lg ${isFcm ? 'bg-purple-100 text-purple-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                          {isFcm ? <Smartphone size={16} /> : <Zap size={16} />}
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">{isFcm ? 'FCM Mobile Push Channel' : 'WhatsApp Baileys Channel'}</div>
+                          <div className="text-[11px] text-slate-500">{flag.description}</div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleToggleFlag(flagKey, flag.enabled)}
+                        disabled={updatingFlagKey === flagKey}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all ${
+                          flag.enabled
+                            ? 'bg-slate-900 text-white hover:bg-slate-800'
+                            : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                        }`}
+                      >
+                        {updatingFlagKey === flagKey ? (
+                          <RefreshCw size={12} className="animate-spin" />
+                        ) : flag.enabled ? (
+                          <CheckCircle size={14} className="text-emerald-400" />
+                        ) : (
+                          <AlertTriangle size={14} className="text-slate-400" />
+                        )}
+                        {flag.enabled ? 'Enabled' : 'Disabled'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Per-Service Event Switches Matrix */}
+              <div>
+                <h4 className="text-xs font-semibold text-slate-800 uppercase tracking-wider mb-2.5">Per-Service Notification Event Matrix</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {Object.entries(flags)
+                    .filter(([key]) => key.startsWith('NOTIF_EVENT_'))
+                    .map(([key, flag]) => (
+                      <div
+                        key={key}
+                        className={`p-3 rounded-lg border transition-all flex flex-col justify-between ${
+                          flag.enabled
+                            ? 'bg-white border-slate-200 shadow-2xs hover:border-slate-300'
+                            : 'bg-slate-50/60 border-slate-200 opacity-75'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-mono font-bold text-slate-700">
+                              {key.replace('NOTIF_EVENT_', '')}
+                            </span>
+                            <span
+                              className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${
+                                flag.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {flag.enabled ? 'ACTIVE' : 'OFF'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{flag.description}</p>
+                        </div>
+
+                        <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Source: {flag.source}</span>
+                          <button
+                            onClick={() => handleToggleFlag(key, flag.enabled)}
+                            disabled={updatingFlagKey === key}
+                            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
+                              flag.enabled
+                                ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                            }`}
+                          >
+                            {updatingFlagKey === key ? '...' : flag.enabled ? 'Turn Off' : 'Turn On'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-6 text-xs text-slate-400">Loading notification feature flags...</div>
+          )}
         </div>
       </div>
     </div>

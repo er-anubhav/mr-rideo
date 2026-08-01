@@ -3,6 +3,7 @@ import { prisma } from '../shared/prisma';
 import { redisClient } from '../shared/redis';
 import { logger } from '../shared/logger';
 import { FeatureFlags } from '../shared/feature_flags';
+import { FcmService } from './notification/src/fcm_service';
 
 /**
  * Health Check Routes.
@@ -93,18 +94,13 @@ async function checkQueues(): Promise<SubsystemCheck> {
 async function checkFcm(): Promise<SubsystemCheck> {
   const start = Date.now();
   try {
-    const hasProjectId = !!process.env.FIREBASE_PROJECT_ID;
-    const hasClientEmail = !!process.env.FIREBASE_CLIENT_EMAIL;
-    const hasPrivateKey = !!process.env.FIREBASE_PRIVATE_KEY;
-    const configured = hasProjectId && hasClientEmail && hasPrivateKey;
+    const configured = FcmService.isConfigured();
 
     return {
       status: configured ? 'up' : 'down',
       latencyMs: Date.now() - start,
       details: {
-        projectId: hasProjectId,
-        clientEmail: hasClientEmail,
-        privateKey: hasPrivateKey,
+        configured,
       },
     };
   } catch (err: any) {

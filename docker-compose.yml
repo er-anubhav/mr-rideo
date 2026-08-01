@@ -58,6 +58,10 @@ services:
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
       - FIREBASE_CLIENT_EMAIL=${FIREBASE_CLIENT_EMAIL}
       - FIREBASE_PRIVATE_KEY=${FIREBASE_PRIVATE_KEY}
+      - FIREBASE_SERVICE_ACCOUNT_BASE64=${FIREBASE_SERVICE_ACCOUNT_BASE64}
+    volumes:
+      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
+      - ./backend/dist:/app/dist:ro
     command: ["node", "dist/index.js"]
     expose:
       - "8080"

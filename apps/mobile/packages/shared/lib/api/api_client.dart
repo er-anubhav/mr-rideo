@@ -1,6 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+class DevHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context)
+      ..badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+  }
+}
 
 class ApiException implements Exception {
   final String message;
@@ -15,7 +25,14 @@ class ApiException implements Exception {
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
-  ApiClient._internal();
+  ApiClient._internal() {
+    try {
+      HttpOverrides.global = DevHttpOverrides();
+    } catch (_) {}
+  }
+
+  static final StreamController<String> _authErrorController = StreamController<String>.broadcast();
+  static Stream<String> get authErrorStream => _authErrorController.stream;
 
   String get baseUrl {
     const envApiUrl = String.fromEnvironment('API_URL');
@@ -23,7 +40,7 @@ class ApiClient {
       return envApiUrl;
     }
     // Production Server IP
-    return 'https://222.167.207.239.nip.io/api';
+    return 'http://222.167.207.239.nip.io/api';
   }
 
   Future<String?> getToken() async {
@@ -36,9 +53,34 @@ class ApiClient {
     await prefs.setString('jwt_token', token);
   }
 
-  Future<void> clearToken() async {
+  Future<void> clearToken([String? reason]) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('jwt_token');
+    _authErrorController.add(reason ?? 'Your session has expired or account has been suspended.');
+  }
+
+  Future<bool> checkUserStatus() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) {
+      await clearToken('Session expired. Please sign in again.');
+      return false;
+    }
+    try {
+      final response = await get('/auth/me');
+      if (response != null && response is Map<String, dynamic>) {
+        final user = response['user'];
+        if (user != null && user['status'] == 'SUSPENDED') {
+          await clearToken('Your account has been suspended by administration.');
+          return false;
+        }
+      }
+      return true;
+    } catch (e) {
+      if (e is ApiException && (e.statusCode == 401 || e.statusCode == 403)) {
+        return false;
+      }
+      return true;
+    }
   }
 
   Future<Map<String, String>> _getHeaders() async {

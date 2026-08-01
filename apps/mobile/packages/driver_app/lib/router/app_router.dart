@@ -17,7 +17,9 @@ import '../screens/settings_screen.dart';
 import '../screens/location_permission_screen.dart';
 import '../screens/driver_support_screen.dart';
 
-class DriverShellScaffold extends ConsumerWidget {
+import 'dart:async';
+
+class DriverShellScaffold extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   final String location;
 
@@ -28,13 +30,52 @@ class DriverShellScaffold extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DriverShellScaffold> createState() => _DriverShellScaffoldState();
+}
+
+class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
+  StreamSubscription<String>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSub = ApiClient.authErrorStream.listen((reason) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(reason),
+            backgroundColor: AppColors.error,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        context.go('/auth/phone');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  void _onTabTap(int index, int selectedIndex) async {
+    final isValid = await ApiClient().checkUserStatus();
+    if (!isValid) {
+      if (mounted) context.go('/auth/phone');
+      return;
+    }
+    widget.navigationShell.goBranch(index, initialLocation: index == selectedIndex);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(themeProvider);
-    final selectedIndex = navigationShell.currentIndex;
+    final selectedIndex = widget.navigationShell.currentIndex;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: navigationShell,
+      body: widget.navigationShell,
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -96,7 +137,7 @@ class DriverShellScaffold extends ConsumerWidget {
                         selectedIndex: selectedIndex,
                         icon: LucideIcons.car,
                         label: "Duty",
-                        onTap: () => navigationShell.goBranch(0, initialLocation: 0 == selectedIndex),
+                        onTap: () => _onTabTap(0, selectedIndex),
                       ),
                       _buildNavItem(
                         context,
@@ -105,7 +146,7 @@ class DriverShellScaffold extends ConsumerWidget {
                         selectedIndex: selectedIndex,
                         icon: LucideIcons.indianRupee,
                         label: "Earnings",
-                        onTap: () => navigationShell.goBranch(1, initialLocation: 1 == selectedIndex),
+                        onTap: () => _onTabTap(1, selectedIndex),
                       ),
                       _buildNavItem(
                         context,
@@ -114,7 +155,7 @@ class DriverShellScaffold extends ConsumerWidget {
                         selectedIndex: selectedIndex,
                         icon: LucideIcons.user,
                         label: "Profile",
-                        onTap: () => navigationShell.goBranch(2, initialLocation: 2 == selectedIndex),
+                        onTap: () => _onTabTap(2, selectedIndex),
                       ),
                       _buildNavItem(
                         context,
@@ -123,7 +164,7 @@ class DriverShellScaffold extends ConsumerWidget {
                         selectedIndex: selectedIndex,
                         icon: LucideIcons.settings,
                         label: "Settings",
-                        onTap: () => navigationShell.goBranch(3, initialLocation: 3 == selectedIndex),
+                        onTap: () => _onTabTap(3, selectedIndex),
                       ),
                     ],
                   ),

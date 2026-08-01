@@ -54,6 +54,9 @@ class WsService {
         (data) {
           try {
             final message = jsonDecode(data as String) as Map<String, dynamic>;
+            if (message['type'] == 'USER_SUSPENDED') {
+              ApiClient().clearToken(message['message']?.toString() ?? 'Your account has been suspended by administration.');
+            }
             _eventController?.add(message);
           } catch (e) {
             debugPrint('Failed to decode WS message: $e');

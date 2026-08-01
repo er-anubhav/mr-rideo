@@ -12,6 +12,8 @@ import { getDistanceKm } from './pricing';
 import { WhatsAppConnectionManager } from './notification/whatsapp/connection_manager';
 import { notificationQueue } from './notification/queue/notification_queue';
 import { FcmService } from './notification/src/fcm_service';
+import { PubSubService } from './notification/src/pubsub_service';
+import { FeatureFlags } from '../shared/feature_flags';
 
 const requireAdmin = (request: FastifyRequest) => {
   const user = (request as any).user;
@@ -629,6 +631,12 @@ export async function adminOpsRoutes(server: FastifyInstance) {
         },
       }).catch(err => logger.error({ err, userId }, 'Failed to insert suspension outbox event'));
 
+      // Real-time WebSocket disconnection / suspension broadcast
+      PubSubService.publishToUser(user.id, {
+        type: 'USER_SUSPENDED',
+        message: reason || 'Your account has been suspended by administration.',
+      }).catch(err => logger.error({ err, userId }, 'Failed to publish USER_SUSPENDED PubSub event'));
+
       return reply.code(200).send({ status: 'success', message: 'User/Driver suspended successfully', user });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/users/:userId/suspend');
@@ -1220,6 +1228,59 @@ async function safeDeleteUsers(userIds: string[]) {
       });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/fcm/send');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // GET /api/admin/notifications/flags - Retrieve all notification feature flags
+  server.get('/api/admin/notifications/flags', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const allFlags = await FeatureFlags.getAll();
+      const notifFlags = Object.entries(allFlags)
+        .filter(([key]) => key.startsWith('NOTIF_'))
+        .reduce((acc, [key, val]) => {
+          acc[key] = val;
+          return acc;
+        }, {} as Record<string, any>);
+
+      return reply.send({ success: true, flags: notifFlags });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/notifications/flags');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // PUT /api/admin/notifications/flags - Update notification feature flag overrides
+  server.put('/api/admin/notifications/flags', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { flags } = request.body as { flags: Record<string, boolean> };
+
+      if (!flags || typeof flags !== 'object') {
+        return reply.code(400).send({ error: 'Payload must contain a "flags" object with boolean key-values' });
+      }
+
+      for (const [key, enabled] of Object.entries(flags)) {
+        if (!key.startsWith('NOTIF_')) continue;
+        await FeatureFlags.setOverride(key, enabled);
+      }
+
+      const updatedFlags = await FeatureFlags.getAll();
+      const notifFlags = Object.entries(updatedFlags)
+        .filter(([k]) => k.startsWith('NOTIF_'))
+        .reduce((acc, [k, v]) => {
+          acc[k] = v;
+          return acc;
+        }, {} as Record<string, any>);
+
+      return reply.send({
+        success: true,
+        message: 'Notification feature flags updated successfully',
+        flags: notifFlags,
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in PUT /api/admin/notifications/flags');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });

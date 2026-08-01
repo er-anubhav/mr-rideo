@@ -1,6 +1,6 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthService } from './auth_service';
-import { AppError, UnauthorizedError } from '../../../shared/errors';
+import { AppError, UnauthorizedError, ForbiddenError } from '../../../shared/errors';
 import { prisma } from '../../../shared/prisma';
 
 export async function verifyJwtMiddleware(request: FastifyRequest, reply: FastifyReply) {
@@ -57,7 +57,7 @@ export async function verifyJwtMiddleware(request: FastifyRequest, reply: Fastif
       }
 
       if (dbUser.status === 'SUSPENDED') {
-        throw new UnauthorizedError('Account is suspended by administrator');
+        throw new ForbiddenError('ACCOUNT_SUSPENDED: Your account has been suspended by administration');
       }
     }
 

@@ -52,6 +52,54 @@ const FLAG_REGISTRY: Record<string, FeatureFlagDefinition> = {
     description: 'Enable BullMQ-based 15s dispatch timeout worker',
     defaultValue: false,
   },
+  NOTIF_MASTER_ENABLE: {
+    description: 'Master switch to enable/disable all system notifications globally',
+    defaultValue: true,
+  },
+  NOTIF_FCM_GLOBAL_ENABLE: {
+    description: 'Global switch to enable/disable FCM Mobile Push notifications',
+    defaultValue: true,
+  },
+  NOTIF_WHATSAPP_GLOBAL_ENABLE: {
+    description: 'Global switch to enable/disable WhatsApp Baileys messages',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_DRIVER_ASSIGNED: {
+    description: 'Dispatch notifications for Driver Assigned events',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_DRIVER_ARRIVED: {
+    description: 'Dispatch notifications for Driver Arrived events',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_RIDE_COMPLETED: {
+    description: 'Dispatch notifications for Ride Completed events',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_SOS_ALERT: {
+    description: 'Dispatch notifications for Emergency SOS Alerts',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_OTP_VERIFICATION: {
+    description: 'Dispatch notifications for OTP verification codes',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_ACCOUNT_SUSPENDED: {
+    description: 'Dispatch notifications for Account Suspensions',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_KYC_STATUS: {
+    description: 'Dispatch notifications for Driver KYC Approval & Rejection',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_SUPPORT_MESSAGE: {
+    description: 'Dispatch notifications for Customer Support replies',
+    defaultValue: true,
+  },
+  NOTIF_EVENT_CUSTOM_BROADCAST: {
+    description: 'Dispatch notifications for Custom Admin Announcements',
+    defaultValue: true,
+  },
 };
 
 const REDIS_PREFIX = 'feature_flag:';
