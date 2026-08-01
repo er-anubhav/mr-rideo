@@ -277,12 +277,17 @@ export class OutboxRelayWorker {
     // 10. CUSTOM_BROADCAST Domain Event (Personalized Admin Pushes & Announcements)
     else if (eventType === 'CustomBroadcast') {
       const { phone, title, body, mediaUrl } = payload;
+      let targetUserId = userId;
+      if (!targetUserId && phone) {
+        const u = await prisma.user.findUnique({ where: { phone } });
+        if (u) targetUserId = u.id;
+      }
 
       const notification: GenericNotification = {
         id: eventId,
         eventId,
         recipientPhone: phone || '',
-        recipientUserId: userId,
+        recipientUserId: targetUserId || undefined,
         template: 'CUSTOM_BROADCAST',
         title: title || '📢 Announcement from Mr. Rideo',
         body: body || '',

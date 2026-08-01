@@ -30,6 +30,9 @@ else {
     logger_1.logger.warn('Firebase Admin credentials missing. Push notifications are disabled.');
 }
 class FcmService {
+    static isConfigured() {
+        return isInitialized;
+    }
     /**
      * Sends a push notification to all active devices of a user.
      */

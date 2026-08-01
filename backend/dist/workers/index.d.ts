@@ -1,2 +1,6 @@
 import './trip_workers';
-export declare function initializeWorkers(): void;
+/**
+ * Initialize all background workers.
+ * Feature flags control which workers are active.
+ */
+export declare function initializeWorkers(): Promise<void>;

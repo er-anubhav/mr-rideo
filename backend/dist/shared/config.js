@@ -28,5 +28,9 @@ const configSchema = zod_1.z.object({
     FIREBASE_PRIVATE_KEY: zod_1.z.string().optional(),
     ADMIN_USERNAME: zod_1.z.string().default('admin'),
     ADMIN_PASSWORD: zod_1.z.string().default('admin123'),
+    // Matching Engine Configurable Parameters
+    MATCH_DISPATCH_TIMEOUT_MS: zod_1.z.preprocess((val) => Number(val ?? 15000), zod_1.z.number().default(15000)),
+    MATCH_MAX_ATTEMPTS: zod_1.z.preprocess((val) => Number(val ?? 10), zod_1.z.number().default(10)),
+    DRIVER_REJECTION_COOLDOWN_MIN: zod_1.z.preprocess((val) => Number(val ?? 30), zod_1.z.number().default(30)),
 });
 exports.config = configSchema.parse(process.env);

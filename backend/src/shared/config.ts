@@ -26,6 +26,11 @@ const configSchema = z.object({
   FIREBASE_PRIVATE_KEY: z.string().optional(),
   ADMIN_USERNAME: z.string().default('admin'),
   ADMIN_PASSWORD: z.string().default('admin123'),
+
+  // Matching Engine Configurable Parameters
+  MATCH_DISPATCH_TIMEOUT_MS: z.preprocess((val) => Number(val ?? 15000), z.number().default(15000)),
+  MATCH_MAX_ATTEMPTS: z.preprocess((val) => Number(val ?? 10), z.number().default(10)),
+  DRIVER_REJECTION_COOLDOWN_MIN: z.preprocess((val) => Number(val ?? 30), z.number().default(30)),
 });
 
 export const config = configSchema.parse(process.env);

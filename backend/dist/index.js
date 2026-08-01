@@ -7,7 +7,7 @@ const workers_1 = require("./workers");
 async function bootstrap() {
     try {
         logger_1.logger.info('Starting Mr. Rideo Backend Modular Monolith...');
-        (0, workers_1.initializeWorkers)();
+        await (0, workers_1.initializeWorkers)();
         const server = await (0, server_1.createServer)();
         const address = await server.listen({
             port: config_1.config.PORT,

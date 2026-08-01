@@ -470,7 +470,7 @@ class SettingsScreen extends ConsumerWidget {
                 icon: LucideIcons.helpCircle,
                 title: "Driver Support & Help Center",
                 subtitle: "Submit help ticket directly to Admin team",
-                onTap: () => _showDriverHelpModal(context),
+                onTap: () => context.push('/support'),
               ),
               _buildSettingTile(
                 icon: LucideIcons.logOut,

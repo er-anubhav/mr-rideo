@@ -40,9 +40,12 @@ const logger_1 = require("../../../shared/logger");
 const event_bus_1 = require("../../../shared/event_bus");
 const errors_1 = require("../../../shared/errors");
 const redis_1 = require("../../../shared/redis");
+const redis_lock_1 = require("../../../shared/redis_lock");
 const queues_1 = require("../../../shared/queues");
 const notification_1 = require("../../notification");
 const payment_service_1 = require("../../payment/src/payment_service");
+const domain_events_1 = require("../../../shared/domain_events");
+const config_1 = require("../../../shared/config");
 function mapTripToState(dbTrip, rider) {
     return {
         id: dbTrip.id,
@@ -79,99 +82,195 @@ class TripService {
                 fixedOtp = Math.floor(1000 + Math.random() * 9000).toString();
             }
         }
-        const dbTrip = await prisma_1.prisma.trip.create({
-            data: {
-                riderId: params.riderId,
-                cityId: 'Lucknow',
-                vehicleType: params.vehicleType,
-                status: 'REQUESTED',
-                pickupLat: params.pickupLat,
-                pickupLng: params.pickupLng,
-                pickupAddress: params.pickupAddress,
-                dropoffLat: params.dropoffLat,
-                dropoffLng: params.dropoffLng,
-                dropoffAddress: params.dropoffAddress,
-                estimatedFare: params.price,
-                riderOtp: fixedOtp,
-            },
-        });
-        logger_1.logger.info({ tripId: dbTrip.id, riderOtp: fixedOtp }, 'Trip successfully created with rider fixed OTP');
-        const trip = mapTripToState(dbTrip, rider);
-        event_bus_1.eventBus.emit('trip.requested', trip);
-        // Background Job: Check for trip dispatch timeout after 60 seconds
-        await queues_1.tripTimeoutQueue.add('check-timeout', { tripId: dbTrip.id }, { delay: 60000 });
-        return trip;
-    }
-    static async acceptTrip(tripId, driverId) {
-        // 1. Atomic update to prevent race conditions
-        const updateResult = await prisma_1.prisma.trip.updateMany({
-            where: { id: tripId, status: 'REQUESTED' },
-            data: {
-                status: 'ASSIGNED',
-                driverId,
-            },
-        });
-        if (updateResult.count === 0) {
-            const currentTrip = await prisma_1.prisma.trip.findUnique({ where: { id: tripId } });
-            if (!currentTrip) {
-                throw new errors_1.NotFoundError(`Trip not found for id: ${tripId}`);
-            }
-            throw new errors_1.BadRequestError(`Trip is no longer available. Current status: ${currentTrip.status}`);
-        }
-        // 2. Fetch the updated trip to return the state
-        const updatedTrip = await prisma_1.prisma.trip.findUnique({ where: { id: tripId } });
-        if (!updatedTrip)
-            throw new errors_1.NotFoundError('Trip not found after update');
-        const rider = await prisma_1.prisma.user.findUnique({ where: { id: updatedTrip.riderId } });
-        const trip = mapTripToState(updatedTrip, rider);
-        // Get driver details for event
-        const driverData = await redis_1.redisClient.hgetall(`driver:data:${driverId}`);
-        const driver = Object.keys(driverData).length > 0 ? driverData : null;
-        const driverName = driver?.name || 'Vikram Singh';
-        const driverPhone = driver?.phone || '+918888888888';
-        // 3. Mark driver as IN_TRIP in Redis
-        await redis_1.redisClient.hset(`driver:data:${driverId}`, { status: 'IN_TRIP' });
-        event_bus_1.eventBus.emit('trip.accepted', {
-            tripId,
-            riderId: trip.riderId,
-            driverId,
-            driverName,
-            driverPhone,
-            vehicleNumber: driver?.vehicleNumber || 'UP32-AB-9999',
-            vehicleModel: driver?.vehicleName || 'Maruti Swift',
-            otp: trip.otp,
-            eta: '3 mins',
-            driverLat: driver?.lat ? parseFloat(driver.lat) : trip.pickupLat,
-            driverLng: driver?.lng ? parseFloat(driver.lng) : trip.pickupLng,
-        });
-        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
-        await prisma_1.prisma.outboxEvent.create({
-            data: {
-                eventType: 'DriverAssigned',
-                eventVersion: 'v1',
-                rideId: tripId,
-                userId: trip.riderId,
-                payload: {
-                    riderPhone: rider?.phone,
-                    driverName,
-                    vehicleModel: driver?.vehicleName || 'Maruti Swift',
-                    licencePlate: driver?.vehicleNumber || 'UP32-AB-9999',
-                    otp: trip.otp,
+        const dbTrip = await prisma_1.prisma.$transaction(async (tx) => {
+            const trip = await tx.trip.create({
+                data: {
+                    riderId: params.riderId,
+                    cityId: 'Lucknow',
+                    vehicleType: params.vehicleType,
+                    status: 'REQUESTED',
+                    pickupLat: params.pickupLat,
+                    pickupLng: params.pickupLng,
+                    pickupAddress: params.pickupAddress,
+                    dropoffLat: params.dropoffLat,
+                    dropoffLng: params.dropoffLng,
+                    dropoffAddress: params.dropoffAddress,
+                    estimatedFare: params.price,
+                    riderOtp: fixedOtp,
                 },
-            },
-        }).catch(err => logger_1.logger.error({ err }, 'Failed to insert DriverAssigned outbox event'));
+            });
+            // Outbox event for guaranteed event bus delivery
+            await tx.outboxEvent.create({
+                data: {
+                    eventType: domain_events_1.DomainEvent.TripRequested,
+                    eventVersion: 'v1',
+                    rideId: trip.id,
+                    userId: params.riderId,
+                    correlationId: params.correlationId,
+                    payload: {
+                        tripId: trip.id,
+                        riderId: params.riderId,
+                        vehicleType: params.vehicleType,
+                        pickupAddress: params.pickupAddress,
+                        estimatedFare: params.price,
+                    },
+                },
+            });
+            // Audit Log
+            await tx.auditLog.create({
+                data: {
+                    entityType: 'Trip',
+                    entityId: trip.id,
+                    actorId: params.riderId,
+                    action: 'CREATED',
+                    newValue: { status: 'REQUESTED', fare: params.price },
+                    correlationId: params.correlationId,
+                },
+            });
+            return trip;
+        });
+        logger_1.logger.info({ tripId: dbTrip.id, riderOtp: fixedOtp }, 'Trip created successfully');
+        const trip = mapTripToState(dbTrip, rider);
+        event_bus_1.eventBus.emit(domain_events_1.DomainEvent.TripRequested, {
+            tripId: dbTrip.id,
+            riderId: params.riderId,
+            pickupLat: params.pickupLat,
+            pickupLng: params.pickupLng,
+            dropoffLat: params.dropoffLat,
+            dropoffLng: params.dropoffLng,
+            vehicleType: params.vehicleType,
+            cityId: 'Lucknow',
+            correlationId: params.correlationId || '',
+        });
+        // Trigger initial matching dispatch immediately
+        const { MatchingService } = await Promise.resolve().then(() => __importStar(require('../../matching')));
+        MatchingService.dispatchTrip(dbTrip.id, 1).catch((err) => logger_1.logger.error({ err, tripId: dbTrip.id }, 'Initial matching dispatch failed'));
         return trip;
     }
-    static async rejectTrip(tripId, driverId) {
+    /**
+     * Atomic Double-Lock Accept Trip Flow (SETNX + Prisma Transaction).
+     * Prevents race conditions when multiple drivers tap accept simultaneously.
+     */
+    static async acceptTrip(tripId, driverId, correlationId) {
+        const lockKey = `lock:trip:accept:${tripId}`;
+        const lockToken = await redis_lock_1.RedisLock.acquire(lockKey, 5000);
+        if (!lockToken) {
+            throw new errors_1.BadRequestError('Ride accept in progress by another captain. Please try again.');
+        }
+        try {
+            const result = await prisma_1.prisma.$transaction(async (tx) => {
+                const currentTrip = await tx.trip.findUnique({ where: { id: tripId } });
+                if (!currentTrip) {
+                    throw new errors_1.NotFoundError(`Trip not found: ${tripId}`);
+                }
+                if (currentTrip.status !== 'REQUESTED') {
+                    throw new errors_1.BadRequestError(`Ride is no longer available. Status: ${currentTrip.status}`);
+                }
+                // 1. Update trip status atomically
+                const updatedTrip = await tx.trip.update({
+                    where: { id: tripId },
+                    data: {
+                        status: 'ASSIGNED',
+                        driverId,
+                    },
+                });
+                // 2. Mark DispatchAttempt as ACCEPTED
+                await tx.dispatchAttempt.updateMany({
+                    where: { tripId, driverId, result: 'PENDING' },
+                    data: {
+                        respondedAt: new Date(),
+                        result: 'ACCEPTED',
+                    },
+                });
+                const rider = await tx.user.findUnique({ where: { id: updatedTrip.riderId } });
+                // Fetch driver profile info
+                const driverUser = await tx.user.findUnique({ where: { id: driverId } });
+                // 3. Insert OutboxEvent inside the same transaction
+                await tx.outboxEvent.create({
+                    data: {
+                        eventType: 'DriverAssigned',
+                        eventVersion: 'v1',
+                        rideId: tripId,
+                        userId: updatedTrip.riderId,
+                        correlationId,
+                        payload: {
+                            riderPhone: rider?.phone,
+                            driverName: driverUser?.name || 'Captain',
+                            vehicleModel: 'Cab',
+                            licencePlate: 'UP32-AB-9999',
+                            otp: updatedTrip.riderOtp,
+                        },
+                    },
+                });
+                // 4. Create Audit Log
+                await tx.auditLog.create({
+                    data: {
+                        entityType: 'Trip',
+                        entityId: tripId,
+                        actorId: driverId,
+                        action: 'ACCEPTED',
+                        oldValue: { status: 'REQUESTED' },
+                        newValue: { status: 'ASSIGNED', driverId },
+                        correlationId,
+                    },
+                });
+                return { updatedTrip, rider, driverUser };
+            });
+            // Clear active offer in Redis
+            await redis_1.redisClient.del(`dispatch_offer:${tripId}`);
+            // Set driver IN_TRIP in Redis
+            await redis_1.redisClient.hset(`driver:data:${driverId}`, { status: 'IN_TRIP' });
+            const trip = mapTripToState(result.updatedTrip, result.rider);
+            // Emit domain events
+            event_bus_1.eventBus.emit(domain_events_1.DomainEvent.DriverAccepted, { tripId, driverId, correlationId: correlationId || '' });
+            event_bus_1.eventBus.emit(domain_events_1.DomainEvent.TripMatched, { tripId, riderId: trip.riderId, driverId, correlationId: correlationId || '' });
+            logger_1.logger.info({ tripId, driverId }, 'Trip accepted successfully via atomic lock transaction');
+            return trip;
+        }
+        finally {
+            await redis_lock_1.RedisLock.release(lockKey, lockToken);
+        }
+    }
+    /**
+     * Driver Rejection Flow.
+     * Records REJECTED in DispatchAttempt, sets 30-min rejection cooldown key in Redis, and re-dispatches.
+     */
+    static async rejectTrip(tripId, driverId, correlationId) {
         const dbTrip = await prisma_1.prisma.trip.findUnique({ where: { id: tripId } });
         if (!dbTrip)
             throw new errors_1.NotFoundError('Trip not found');
         if (dbTrip.status !== 'REQUESTED') {
             throw new errors_1.BadRequestError(`Trip is already ${dbTrip.status}`);
         }
-        // Trigger re-dispatch logic via event bus
-        event_bus_1.eventBus.emit('trip.rejected', { tripId, driverId });
-        logger_1.logger.info({ tripId, driverId }, 'Driver rejected trip. Re-dispatch triggered.');
+        // 1. Mark DispatchAttempt as REJECTED
+        await prisma_1.prisma.dispatchAttempt.updateMany({
+            where: { tripId, driverId, result: 'PENDING' },
+            data: {
+                respondedAt: new Date(),
+                result: 'REJECTED',
+            },
+        });
+        // 2. Set 30-minute rejection cooldown TTL key in Redis
+        const cooldownSeconds = config_1.config.DRIVER_REJECTION_COOLDOWN_MIN * 60;
+        await redis_1.redisClient.set(`driver_cooldown:${driverId}:${tripId}`, '1', 'EX', cooldownSeconds);
+        // 3. Clear active offer in Redis
+        await redis_1.redisClient.del(`dispatch_offer:${tripId}`);
+        // Audit log
+        await prisma_1.prisma.auditLog.create({
+            data: {
+                entityType: 'Trip',
+                entityId: tripId,
+                actorId: driverId,
+                action: 'REJECTED',
+                newValue: { driverId, cooldownMinutes: config_1.config.DRIVER_REJECTION_COOLDOWN_MIN },
+                correlationId,
+            },
+        });
+        event_bus_1.eventBus.emit(domain_events_1.DomainEvent.DriverRejected, { tripId, driverId, correlationId: correlationId || '' });
+        logger_1.logger.info({ tripId, driverId, cooldownSeconds }, 'Driver rejected trip. Cooldown applied & re-dispatch triggered.');
+        // 4. Re-trigger dispatch for next candidate driver
+        const { MatchingService } = await Promise.resolve().then(() => __importStar(require('../../matching')));
+        MatchingService.dispatchTrip(tripId, 2).catch((err) => logger_1.logger.error({ err, tripId }, 'Re-dispatch after rejection failed'));
     }
     static async driverArrived(tripId, driverId) {
         const currentTrip = await prisma_1.prisma.trip.findUnique({ where: { id: tripId } });
@@ -189,7 +288,6 @@ class TripService {
         const trip = mapTripToState(dbTrip, rider);
         event_bus_1.eventBus.emit('trip.arrived', trip);
         notification_1.FcmService.sendPushNotification(trip.riderId, 'Driver Arrived', 'Your driver has arrived at the pickup location.', { tripId }).catch(e => logger_1.logger.error(e));
-        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
         await prisma_1.prisma.outboxEvent.create({
             data: {
                 eventType: 'DriverArrived',
@@ -247,11 +345,8 @@ class TripService {
         });
         const rider = await prisma_1.prisma.user.findUnique({ where: { id: updatedTrip.riderId } });
         const trip = mapTripToState(updatedTrip, rider);
-        // Create payment record for cash payment
         const paymentId = await payment_service_1.CashPaymentProvider.instance.createPayment(tripId, Number(dbTrip.estimatedFare), 'CASH', dbTrip.riderId);
-        // Emit trip.completed event
         event_bus_1.eventBus.emit('trip.completed', trip);
-        // Set driver back to ONLINE in Redis and update drivers:geo
         const driverData = await redis_1.redisClient.hgetall(`driver:data:${driverId}`);
         if (driverData && driverData.lat && driverData.lng) {
             const dLat = parseFloat(driverData.lat);
@@ -261,13 +356,10 @@ class TripService {
             }
         }
         await redis_1.redisClient.hset(`driver:data:${driverId}`, { status: 'ONLINE', lastSeen: Date.now().toString() });
-        // Trigger pending trip dispatch in case another ride is waiting!
         const { MatchingService } = await Promise.resolve().then(() => __importStar(require('../../matching')));
         MatchingService.dispatchPendingTrips().catch((err) => logger_1.logger.error({ err }, 'Error dispatching pending trips on trip completion'));
-        // Background Job: Process receipt and notify rider
         await queues_1.receiptQueue.add('generate-receipt', { tripId, paymentId });
         notification_1.FcmService.sendPushNotification(trip.riderId, 'Trip Completed', 'Your trip has ended. Thank you for riding with Mr. Rideo!', { tripId }).catch(e => logger_1.logger.error(e));
-        // Write domain event to Outbox for WhatsApp & Multi-channel notifications
         await prisma_1.prisma.outboxEvent.create({
             data: {
                 eventType: 'RideCompleted',
@@ -295,6 +387,13 @@ class TripService {
                     cancelledBy: isValidUuid ? actorId : null,
                     cancellationReason: reason,
                 },
+            });
+            // Clear active offer key in Redis if any
+            await redis_1.redisClient.del(`dispatch_offer:${tripId}`);
+            // Mark any pending DispatchAttempts as CANCELLED
+            await prisma_1.prisma.dispatchAttempt.updateMany({
+                where: { tripId, result: 'PENDING' },
+                data: { result: 'CANCELLED', expiredAt: new Date() },
             });
         }
         catch (err) {

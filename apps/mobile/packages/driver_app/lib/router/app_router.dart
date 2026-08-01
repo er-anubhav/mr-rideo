@@ -15,6 +15,7 @@ import '../screens/earnings_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/location_permission_screen.dart';
+import '../screens/driver_support_screen.dart';
 
 class DriverShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -230,6 +231,10 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => LocationPermissionScreen(
         nextRoute: state.extra as String? ?? '/home',
       ),
+    ),
+    GoRoute(
+      path: '/support',
+      builder: (context, state) => const DriverSupportScreen(),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) => DriverShellScaffold(

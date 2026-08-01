@@ -2,6 +2,7 @@
 .env
 .env.production
 .env*.local
+*-firebase-adminsdk-*.json
 
 # Node & Package Managers
 node_modules/

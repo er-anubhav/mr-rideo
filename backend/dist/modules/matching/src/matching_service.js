@@ -32,19 +32,16 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MatchingService = void 0;
 exports.normalizeVehicleType = normalizeVehicleType;
-const child_process_1 = require("child_process");
-const path_1 = __importDefault(require("path"));
 const logger_1 = require("../../../shared/logger");
-const memory_store_1 = require("../../../state/memory_store");
 const pricing_1 = require("../../pricing");
 const redis_1 = require("../../../shared/redis");
 const prisma_1 = require("../../../shared/prisma");
+const config_1 = require("../../../shared/config");
+const domain_events_1 = require("../../../shared/domain_events");
+const event_bus_1 = require("../../../shared/event_bus");
 function normalizeVehicleType(rawType) {
     if (!rawType)
         return 'cab';
@@ -59,34 +56,67 @@ function normalizeVehicleType(rawType) {
 }
 class MatchingService {
     /**
-     * Spawns Go matching-engine binary or performs local TS fallback scoring
+     * Configurable scoring weights (can be updated via Redis or config).
      */
-    static async findDrivers(pickupLat, pickupLng, vehicleType) {
-        // 1. Gather all online/idle drivers of the matching vehicle type from Redis within 5km
+    static async getScoringWeights() {
+        try {
+            const redisWeights = await redis_1.redisClient.hgetall('matching_config:weights');
+            if (redisWeights && redisWeights.distance_weight) {
+                return {
+                    distanceWeight: parseFloat(redisWeights.distance_weight),
+                    ratingWeight: parseFloat(redisWeights.rating_weight),
+                    acceptanceWeight: parseFloat(redisWeights.acceptance_weight),
+                    cancellationWeight: parseFloat(redisWeights.cancellation_weight),
+                };
+            }
+        }
+        catch (_) { }
+        return {
+            distanceWeight: 0.40,
+            ratingWeight: 0.25,
+            acceptanceWeight: 0.20,
+            cancellationWeight: 0.15,
+        };
+    }
+    /**
+     * Find available, eligible candidate drivers for a trip request.
+     * Checks GPS freshness, status ONLINE/IDLE, and 30-min rejection cooldowns.
+     */
+    static async findDrivers(pickupLat, pickupLng, vehicleType, tripId) {
         const radiusKm = 5;
         const targetNormalized = normalizeVehicleType(vehicleType);
-        // Format: georadius drivers:geo <lng> <lat> 5 km
         const nearbyDriverIds = await redis_1.redisClient.georadius('drivers:geo', pickupLng, pickupLat, radiusKm, 'km');
         if (nearbyDriverIds.length === 0) {
             logger_1.logger.info(`No nearby drivers found for vehicleType: ${vehicleType}`);
             return [];
         }
         const availableDrivers = [];
-        // Pipelining to fetch all driver metadata efficiently
+        const now = Date.now();
         const pipeline = redis_1.redisClient.pipeline();
-        nearbyDriverIds.forEach(driverId => {
+        nearbyDriverIds.forEach((driverId) => {
             pipeline.hgetall(`driver:data:${driverId}`);
+            if (tripId) {
+                pipeline.exists(`driver_cooldown:${driverId}:${tripId}`);
+            }
         });
         const results = await pipeline.exec();
         if (results) {
-            for (const [err, data] of results) {
-                if (!err && data && Object.keys(data).length > 0) {
-                    const driver = data;
-                    // Reconstruct types from Redis string representations
+            const step = tripId ? 2 : 1;
+            for (let i = 0; i < nearbyDriverIds.length; i++) {
+                const driverId = nearbyDriverIds[i];
+                const dataResult = results[i * step];
+                const cooldownResult = tripId ? results[i * step + 1] : null;
+                if (!dataResult[0] && dataResult[1]) {
+                    const driver = dataResult[1];
+                    const isOnCooldown = cooldownResult ? cooldownResult[1] === 1 : false;
+                    const lastSeen = parseInt(driver.lastSeen || '0', 10);
+                    const isGpsFresh = now - lastSeen <= 60000; // 60s freshness window
                     if ((driver.status === 'ONLINE' || driver.status === 'IDLE') &&
-                        normalizeVehicleType(driver.vehicleType) === targetNormalized) {
+                        normalizeVehicleType(driver.vehicleType) === targetNormalized &&
+                        isGpsFresh &&
+                        !isOnCooldown) {
                         availableDrivers.push({
-                            driverId: driver.driverId,
+                            driverId: driver.driverId || driverId,
                             name: driver.name,
                             phone: driver.phone,
                             vehicleNumber: driver.vehicleNumber,
@@ -95,107 +125,128 @@ class MatchingService {
                             lat: parseFloat(driver.lat),
                             lng: parseFloat(driver.lng),
                             status: driver.status,
-                            rating: parseFloat(driver.rating),
-                            acceptanceRate: parseFloat(driver.acceptanceRate),
-                            cancellationRate: parseFloat(driver.cancellationRate),
-                            lastSeen: parseInt(driver.lastSeen, 10),
+                            rating: parseFloat(driver.rating || '4.8'),
+                            acceptanceRate: parseFloat(driver.acceptanceRate || '0.9'),
+                            cancellationRate: parseFloat(driver.cancellationRate || '0.05'),
+                            lastSeen,
                         });
                     }
                 }
             }
         }
         if (availableDrivers.length === 0) {
-            logger_1.logger.info(`No active online drivers available for vehicleType: ${vehicleType}`);
+            logger_1.logger.info({ vehicleType, tripId }, 'No active, eligible online drivers available');
             return [];
         }
-        // 2. Try running through the Go core binary via Stdin IPC
-        const goBinaryPath = path_1.default.join(__dirname, '../../../../matching-engine/matching-engine');
-        try {
-            const matchResults = await this.queryGoEngine(goBinaryPath, pickupLat, pickupLng, availableDrivers);
-            logger_1.logger.info({ resultsCount: matchResults.length }, 'Successfully matched drivers using Go binary');
-            return matchResults;
-        }
-        catch (err) {
-            logger_1.logger.warn('Go matching engine unavailable, falling back to TypeScript matching core logic');
-            // 3. Fallback: Pure TypeScript implementation of the exact same algorithm
-            const fallbackResults = availableDrivers.map((d) => {
-                const distance = (0, pricing_1.getDistanceKm)(pickupLat, pickupLng, d.lat, d.lng);
-                let etaMinutes = distance * 2.0;
-                if (etaMinutes < 1.0)
-                    etaMinutes = 1.0;
-                const etaScore = 1.0 / (1.0 + etaMinutes);
-                const ratingScore = d.rating / 5.0;
-                const acceptanceScore = d.acceptanceRate;
-                const cancellationScore = 1.0 - d.cancellationRate;
-                // PRD Driver Scoring: score = (0.40 * eta) + (0.25 * rating) + (0.20 * accept) + (0.15 * cancel)
-                const score = 0.4 * etaScore +
-                    0.25 * ratingScore +
-                    0.2 * acceptanceScore +
-                    0.15 * cancellationScore;
-                return {
-                    id: d.driverId,
-                    lat: d.lat,
-                    lng: d.lng,
-                    score: Math.round(score * 1000) / 1000,
-                    distance: Math.round(distance * 100) / 100,
-                    eta: Math.round(etaMinutes * 10) / 10,
-                };
-            });
-            // Sort descending by score
-            fallbackResults.sort((a, b) => b.score - a.score);
-            // Return top 3
-            return fallbackResults.slice(0, 3);
-        }
-    }
-    static queryGoEngine(binaryPath, pickupLat, pickupLng, drivers) {
-        return new Promise((resolve, reject) => {
-            const child = (0, child_process_1.spawn)(binaryPath);
-            let stdoutData = '';
-            let stderrData = '';
-            child.stdout.on('data', (data) => {
-                stdoutData += data.toString();
-            });
-            child.stderr.on('data', (data) => {
-                stderrData += data.toString();
-            });
-            child.on('close', (code) => {
-                if (code !== 0) {
-                    reject(new Error(`Go binary exited with code ${code}. Stderr: ${stderrData}`));
-                    return;
-                }
-                try {
-                    const parsed = JSON.parse(stdoutData.trim());
-                    if (parsed.status === 'error') {
-                        reject(new Error(parsed.error));
-                        return;
-                    }
-                    resolve(parsed.results || []);
-                }
-                catch (e) {
-                    reject(new Error(`Failed to parse Go binary output: ${stdoutData}. Error: ${e}`));
-                }
-            });
-            child.on('error', (err) => {
-                reject(err);
-            });
-            // Write payload input line to stdin
-            const payload = {
-                action: 'score_drivers',
-                pickupLat,
-                pickupLng,
-                drivers: drivers.map((d) => ({
-                    id: d.driverId,
-                    lat: d.lat,
-                    lng: d.lng,
-                    rating: d.rating,
-                    acceptanceRate: d.acceptanceRate,
-                    cancellationRate: d.cancellationRate,
-                    vehicleType: d.vehicleType,
-                })),
+        // Score candidates
+        const weights = await this.getScoringWeights();
+        const scoredDrivers = availableDrivers.map((d) => {
+            const distance = (0, pricing_1.getDistanceKm)(pickupLat, pickupLng, d.lat, d.lng);
+            let etaMinutes = distance * 2.0;
+            if (etaMinutes < 1.0)
+                etaMinutes = 1.0;
+            const etaScore = 1.0 / (1.0 + etaMinutes);
+            const ratingScore = d.rating / 5.0;
+            const acceptanceScore = d.acceptanceRate;
+            const cancellationScore = 1.0 - d.cancellationRate;
+            const score = weights.distanceWeight * etaScore +
+                weights.ratingWeight * ratingScore +
+                weights.acceptanceWeight * acceptanceScore +
+                weights.cancellationWeight * cancellationScore;
+            return {
+                id: d.driverId,
+                lat: d.lat,
+                lng: d.lng,
+                score: Math.round(score * 1000) / 1000,
+                distance: Math.round(distance * 100) / 100,
+                eta: Math.round(etaMinutes * 10) / 10,
             };
-            child.stdin.write(JSON.stringify(payload) + '\n');
-            child.stdin.end();
         });
+        scoredDrivers.sort((a, b) => b.score - a.score);
+        return scoredDrivers;
+    }
+    /**
+     * Dispatch a trip to candidate drivers sequentially.
+     * Offers 1 driver at a time for `MATCH_DISPATCH_TIMEOUT_MS` (15s).
+     */
+    static async dispatchTrip(tripId, attempt = 1) {
+        const maxAttempts = config_1.config.MATCH_MAX_ATTEMPTS;
+        if (attempt > maxAttempts) {
+            logger_1.logger.warn({ tripId, attempt, maxAttempts }, 'Trip dispatch reached max attempts');
+            event_bus_1.eventBus.emit(domain_events_1.DomainEvent.DispatchExhausted, { tripId, totalAttempts: attempt - 1 });
+            return false;
+        }
+        const trip = await prisma_1.prisma.trip.findUnique({
+            where: { id: tripId },
+            include: { rider: true },
+        });
+        if (!trip || trip.status !== 'REQUESTED') {
+            logger_1.logger.info({ tripId, status: trip?.status }, 'Trip is no longer in REQUESTED status, skipping dispatch');
+            return false;
+        }
+        const pickupLat = Number(trip.pickupLat);
+        const pickupLng = Number(trip.pickupLng);
+        const candidates = await this.findDrivers(pickupLat, pickupLng, trip.vehicleType, tripId);
+        if (candidates.length === 0) {
+            logger_1.logger.info({ tripId, attempt }, 'No candidate drivers found for trip');
+            return false;
+        }
+        // Select candidate corresponding to attempt index (or best available)
+        const candidateIndex = (attempt - 1) % candidates.length;
+        const selectedDriver = candidates[candidateIndex];
+        const timeoutMs = config_1.config.MATCH_DISPATCH_TIMEOUT_MS;
+        const expiresAt = new Date(Date.now() + timeoutMs).toISOString();
+        // 1. Create append-only DispatchAttempt record in Prisma
+        const dispatchAttempt = await prisma_1.prisma.dispatchAttempt.create({
+            data: {
+                tripId,
+                driverId: selectedDriver.id,
+                attempt,
+                result: 'PENDING',
+            },
+        });
+        // 2. Save active offer in Redis
+        const offerKey = `dispatch_offer:${tripId}`;
+        await redis_1.redisClient.hset(offerKey, {
+            driverId: selectedDriver.id,
+            attempt: attempt.toString(),
+            dispatchAttemptId: dispatchAttempt.id,
+            offeredAt: new Date().toISOString(),
+            expiresAt,
+        });
+        await redis_1.redisClient.pexpire(offerKey, timeoutMs + 2000);
+        // 3. Notify Driver via WebSocket & FCM
+        const { PubSubService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/pubsub_service')));
+        await PubSubService.publishToUser(selectedDriver.id, {
+            type: 'incoming_dispatch',
+            tripId: trip.id,
+            attempt,
+            expiresInSeconds: Math.floor(timeoutMs / 1000),
+            riderName: trip.rider?.name || 'Rider',
+            riderPhone: trip.rider?.phone || '',
+            pickupAddress: trip.pickupAddress || '',
+            dropoffAddress: trip.dropoffAddress || '',
+            pickupLat: Number(trip.pickupLat),
+            pickupLng: Number(trip.pickupLng),
+            dropoffLat: Number(trip.dropoffLat),
+            dropoffLng: Number(trip.dropoffLng),
+            price: Number(trip.estimatedFare || 150),
+            otp: trip.riderOtp || '1234',
+        });
+        const { FcmService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/fcm_service')));
+        FcmService.sendPushNotification(selectedDriver.id, '🚖 New Ride Request', `Pickup at ${trip.pickupAddress || 'Pickup Point'} (₹${trip.estimatedFare})`, { tripId, attempt: attempt.toString() }).catch((e) => logger_1.logger.error(e));
+        // 4. Queue 15s BullMQ timeout job for auto-advancement
+        const { tripTimeoutQueue } = await Promise.resolve().then(() => __importStar(require('../../../shared/queues')));
+        await tripTimeoutQueue.add('dispatch-timeout', { tripId, driverId: selectedDriver.id, attempt, dispatchAttemptId: dispatchAttempt.id }, { delay: timeoutMs, jobId: `timeout_${tripId}_${attempt}` });
+        // Emit domain event
+        event_bus_1.eventBus.emit(domain_events_1.DomainEvent.DispatchCreated, {
+            tripId,
+            driverId: selectedDriver.id,
+            attempt,
+            expiresAt,
+        });
+        logger_1.logger.info({ tripId, driverId: selectedDriver.id, attempt, timeoutMs }, 'Successfully created dispatch offer to driver');
+        return true;
     }
     static async updateDriverLocation(driverId, lat, lng, heading) {
         const pipeline = redis_1.redisClient.pipeline();
@@ -207,15 +258,16 @@ class MatchingService {
             lastSeen: Date.now().toString(),
         });
         await pipeline.exec();
-        logger_1.logger.debug({ driverId, lat, lng, heading }, 'Driver location updated in Redis');
     }
     static async setDriverAvailability(driverId, status) {
         await redis_1.redisClient.hset(`driver:data:${driverId}`, {
             status,
             lastSeen: Date.now().toString(),
         });
-        logger_1.logger.info({ driverId, status }, 'Driver availability status updated in Redis');
     }
+    /**
+     * Background polling loop fallback for pending requested trips.
+     */
     static async dispatchPendingTrips() {
         try {
             const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
@@ -224,41 +276,11 @@ class MatchingService {
                     status: 'REQUESTED',
                     createdAt: { gte: fiveMinsAgo },
                 },
-                include: { rider: true },
             });
             for (const trip of pendingTrips) {
-                const pickupLat = Number(trip.pickupLat);
-                const pickupLng = Number(trip.pickupLng);
-                const matchedDrivers = await this.findDrivers(pickupLat, pickupLng, trip.vehicleType);
-                if (matchedDrivers.length > 0) {
-                    const bestDriver = matchedDrivers[0];
-                    const { PubSubService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/pubsub_service')));
-                    await PubSubService.publishToUser(bestDriver.id, {
-                        type: 'incoming_dispatch',
-                        tripId: trip.id,
-                        riderName: trip.rider?.name || 'Rider',
-                        riderPhone: trip.rider?.phone || '',
-                        pickupAddress: trip.pickupAddress || '',
-                        dropoffAddress: trip.dropoffAddress || '',
-                        pickupLat: Number(trip.pickupLat),
-                        pickupLng: Number(trip.pickupLng),
-                        dropoffLat: Number(trip.dropoffLat),
-                        dropoffLng: Number(trip.dropoffLng),
-                        price: Number(trip.estimatedFare || 150),
-                        otp: trip.riderOtp || '1234',
-                    });
-                    // FCM Push
-                    const { FcmService } = await Promise.resolve().then(() => __importStar(require('../../notification/src/fcm_service')));
-                    FcmService.sendPushNotification(bestDriver.id, 'New Ride Request', `Pickup at ${trip.pickupAddress} for ₹${trip.estimatedFare}`, { tripId: trip.id }).catch((e) => logger_1.logger.error(e));
-                    // Also notify rider if rider socket is connected
-                    const riderSocket = memory_store_1.memoryStore.getSocket(trip.riderId);
-                    if (riderSocket && riderSocket.readyState === 1) {
-                        riderSocket.send(JSON.stringify({
-                            type: 'drivers_notified',
-                            count: matchedDrivers.length,
-                        }));
-                    }
-                    logger_1.logger.info({ driverId: bestDriver.id, tripId: trip.id }, 'Dispatched pending trip to online driver');
+                const hasActiveOffer = await redis_1.redisClient.exists(`dispatch_offer:${trip.id}`);
+                if (!hasActiveOffer) {
+                    await this.dispatchTrip(trip.id, 1);
                 }
             }
         }

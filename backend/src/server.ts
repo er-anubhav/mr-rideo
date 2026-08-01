@@ -2,6 +2,9 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { logger } from './shared/logger';
+import { registerObservability, getCorrelationId } from './shared/observability';
+import { idempotencyCacheResponse } from './shared/idempotency';
+import { healthRoutes } from './modules/health_routes';
 import { authRoutes } from './modules/auth';
 import { tripRoutes } from './modules/trip';
 import { handleWebSocketConnection, activeRiderSubscriptions, PubSubService } from './modules/notification';
@@ -85,11 +88,19 @@ export async function createServer() {
     },
   });
 
+  // Register Correlation ID / Observability middleware
+  await registerObservability(server);
+
+  // Register idempotency cache response hook (stores responses for idempotent requests)
+  server.addHook('onSend', idempotencyCacheResponse);
+
   // Incoming HTTP request hook with correlation ID and user tracking
   server.addHook('onRequest', async (req) => {
     const userId = (req as any).user?.userId || 'anonymous';
+    const correlationId = getCorrelationId(req);
     logger.info({
       requestId: req.id,
+      correlationId,
       userId,
       method: req.method,
       url: req.url,
@@ -100,8 +111,10 @@ export async function createServer() {
   // Response completion hook
   server.addHook('onResponse', async (req, reply) => {
     const userId = (req as any).user?.userId || 'anonymous';
+    const correlationId = getCorrelationId(req);
     logger.info({
       requestId: req.id,
+      correlationId,
       userId,
       method: req.method,
       url: req.url,
@@ -114,8 +127,8 @@ export async function createServer() {
   await server.register(cors, {
     origin: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-request-id', 'x-client-version'],
-    exposedHeaders: ['Content-Type', 'Authorization', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-request-id', 'x-client-version', 'x-idempotency-key', 'x-correlation-id'],
+    exposedHeaders: ['Content-Type', 'Authorization', 'x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after', 'x-correlation-id', 'x-idempotent-replayed'],
     credentials: true,
   });
 
@@ -132,6 +145,11 @@ export async function createServer() {
         const url = req.url;
         if (url.startsWith('/api/admin/')) return 1000;
         if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp')) return 20;
+        // Support endpoints: rate limit per hour (enforced per minute window here)
+        if (url.startsWith('/api/support/ticket') && req.method === 'POST') return 10;
+        if (url.startsWith('/api/support/upload')) return 20;
+        // Trip acceptance: stricter limit to prevent abuse
+        if (url.includes('/accept') && req.method === 'POST') return 3;
         return 100;
       },
       timeWindow: '1 minute',
@@ -180,36 +198,8 @@ export async function createServer() {
       .send(problem);
   });
 
-function getGitCommitInfo() {
-  let commit = process.env.GIT_COMMIT || '8d7a9f2';
-  let branch = process.env.GIT_BRANCH || 'main';
-  try {
-    const { execSync } = require('child_process');
-    commit = execSync('git rev-parse --short HEAD').toString().trim();
-    branch = execSync('git rev-parse --abbrev-ref HEAD').toString().trim();
-  } catch (_) {}
-  return { commit, branch };
-}
-
-  // Health check endpoints with build, environment, branch, and Git commit versioning
-  const healthHandler = async () => {
-    const gitInfo = getGitCommitInfo();
-    return {
-      status: 'healthy',
-      environment: process.env.NODE_ENV || 'production',
-      service: 'mr-rideo-backend',
-      containerImage: 'mr-rideo-backend:1.1.0-ops-dashboard',
-      version: '1.1.0-ops-dashboard',
-      apiVersion: 'v1',
-      gitCommit: gitInfo.commit,
-      branch: gitInfo.branch,
-      buildTime: '2026-07-28T16:10:00Z',
-      timestamp: new Date().toISOString(),
-    };
-  };
-
-  server.get('/health', healthHandler);
-  server.get('/api/health', healthHandler);
+  // Register deep health check routes (replaces inline /health handler)
+  await server.register(healthRoutes);
 
   // System endpoint to query active rider locations for simulation script
   server.get('/api/system/rider-locations', async (request, reply) => {
@@ -231,6 +221,7 @@ function getGitCommitInfo() {
   await server.register((await import('./modules/user_api')).userApiRoutes);
   await server.register((await import('./modules/driver_api')).driverApiRoutes);
   await server.register((await import('./modules/admin_ops_routes')).adminOpsRoutes);
+  await server.register((await import('./modules/support/support_routes')).supportRoutes);
 
   // Register Ride Tracking WebSocket handler
   server.route({

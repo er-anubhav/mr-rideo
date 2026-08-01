@@ -1,7 +1,7 @@
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
-  schemas  = ["auth", "trip", "payment", "pricing", "kyc", "notification"]
+  schemas  = ["auth", "trip", "payment", "pricing", "kyc", "notification", "audit"]
 }
 
 generator client {
@@ -113,20 +113,57 @@ model SavedPlace {
 }
 
 model SupportTicket {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  subject     String   @db.VarChar(255)
-  category    String   @default("GENERAL") @db.VarChar(50)
-  description String   @db.Text
-  status      String   @default("OPEN") @db.VarChar(20)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  subject         String   @db.VarChar(255)
+  category        String   @default("GENERAL") @db.VarChar(50)
+  description     String   @db.Text
+  status          String   @default("OPEN") @db.VarChar(20) // OPEN | IN_PROGRESS | WAITING | RESOLVED | CLOSED
+  priority        String   @default("NORMAL") @db.VarChar(20) // LOW | NORMAL | HIGH | URGENT
+  assignedAdminId String?  @map("assigned_admin_id") @db.Uuid
+  internalNotes   String?  @map("internal_notes") @db.Text // Admin-only, invisible to user
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  messages SupportMessage[]
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     SupportMessage[]
+  attachments  SupportAttachment[]
+  participants SupportParticipant[]
 
   @@index([userId, status])
+  @@index([status, priority])
+  @@index([assignedAdminId, status])
   @@map("support_tickets")
+  @@schema("auth")
+}
+
+model SupportAttachment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId   String   @map("ticket_id") @db.Uuid
+  url        String   @db.Text // Object storage URL (never base64)
+  mimeType   String   @map("mime_type") @db.VarChar(100)
+  size       Int      // File size in bytes
+  uploadedBy String   @map("uploaded_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("support_attachments")
+  @@schema("auth")
+}
+
+model SupportParticipant {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId String   @map("ticket_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     String   @db.VarChar(20) // DRIVER | RIDER | ADMIN | SUPPORT_AGENT
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@unique([ticketId, userId])
+  @@map("support_participants")
   @@schema("auth")
 }
 
@@ -180,10 +217,11 @@ model Trip {
   rider  User  @relation("RiderTrips", fields: [riderId], references: [id], onDelete: Restrict)
   driver User? @relation("DriverTrips", fields: [driverId], references: [id], onDelete: Restrict)
 
-  tripEvents TripEvent[]
-  gpsTracks  GpsTrack[]
-  rating     Rating?
-  payment    Payment?
+  tripEvents       TripEvent[]
+  gpsTracks        GpsTrack[]
+  rating           Rating?
+  payment          Payment?
+  dispatchAttempts DispatchAttempt[]
 
   @@index([riderId, createdAt(sort: Desc)])
   @@index([driverId, status])
@@ -445,6 +483,9 @@ model NotificationPreference {
   whatsappEnabled Boolean  @default(true) @map("whatsapp_enabled")
   pushEnabled     Boolean  @default(true) @map("push_enabled")
   smsEnabled      Boolean  @default(true) @map("sms_enabled")
+  supportReplies  Boolean  @default(true) @map("support_replies")
+  rideUpdates     Boolean  @default(true) @map("ride_updates")
+  promotions      Boolean  @default(false)
   quietHoursStart String?  @map("quiet_hours_start") @db.VarChar(5) // e.g. "22:00"
   quietHoursEnd   String?  @map("quiet_hours_end") @db.VarChar(5)   // e.g. "07:00"
   createdAt       DateTime @default(now()) @map("created_at")
@@ -461,21 +502,25 @@ model NotificationPreference {
 // ============================================================
 
 model OutboxEvent {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  eventType    String   @map("event_type") @db.VarChar(100)
-  eventVersion String   @default("v1") @map("event_version") @db.VarChar(10)
-  rideId       String?  @map("ride_id") @db.Uuid
-  userId       String?  @map("user_id") @db.Uuid
-  payload      Json
-  status       String   @default("PENDING") @db.VarChar(20) // PENDING | PROCESSED | FAILED
-  attempts     Int      @default(0)
-  lastError    String?  @map("last_error") @db.Text
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType       String    @map("event_type") @db.VarChar(100)
+  eventVersion    String    @default("v1") @map("event_version") @db.VarChar(10)
+  rideId          String?   @map("ride_id") @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  correlationId   String?   @map("correlation_id") @db.VarChar(50)
+  payload         Json
+  status          String    @default("PENDING") @db.VarChar(20) // PENDING | PROCESSING | PROCESSED | FAILED | DEAD_LETTERED
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(5) @map("max_attempts")
+  lastError       String?   @map("last_error") @db.Text
   createdAt           DateTime  @default(now()) @map("created_at")
   processingStartedAt DateTime? @map("processing_started_at")
   processedAt         DateTime? @map("processed_at")
+  deadLetteredAt      DateTime? @map("dead_lettered_at")
 
   @@index([status, createdAt])
   @@index([status, processingStartedAt])
+  @@index([correlationId])
   @@map("outbox_events")
   @@schema("notification")
 }
@@ -512,3 +557,48 @@ model WhatsAppSessionBackup {
   @@schema("notification")
 }
 
+// ============================================================
+// TRIP SCHEMA — DISPATCH TRACKING
+// ============================================================
+
+model DispatchAttempt {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tripId      String    @map("trip_id") @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  attempt     Int       // Sequential attempt number (1, 2, 3...)
+  offeredAt   DateTime  @default(now()) @map("offered_at")
+  viewedAt    DateTime? @map("viewed_at")     // Set once, never overwritten
+  respondedAt DateTime? @map("responded_at")  // Set once, never overwritten
+  expiredAt   DateTime? @map("expired_at")    // Set once, never overwritten
+  result      String    @default("PENDING") @db.VarChar(20) // PENDING | NOTIFIED | VIEWED | ACCEPTED | REJECTED | EXPIRED | CANCELLED
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, attempt])
+  @@index([driverId, offeredAt])
+  @@index([tripId, result])
+  @@map("dispatch_attempts")
+  @@schema("trip")
+}
+
+// ============================================================
+// AUDIT SCHEMA
+// ============================================================
+
+model AuditLog {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entityType    String   @map("entity_type") @db.VarChar(50) // 'SupportTicket', 'Trip', 'DispatchAttempt', 'User'
+  entityId      String   @map("entity_id") @db.Uuid
+  actorId       String   @map("actor_id") @db.Uuid
+  action        String   @db.VarChar(50) // 'CREATED', 'ASSIGNED', 'ESCALATED', 'CLOSED', 'STATUS_CHANGED'
+  oldValue      Json?
+  newValue      Json?
+  correlationId String?  @map("correlation_id") @db.VarChar(50)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([correlationId])
+  @@map("audit_logs")
+  @@schema("audit")
+}

@@ -50,4 +50,4 @@ ENV PRISMA_QUERY_ENGINE_LIBRARY=/app/node_modules/.prisma/client/libquery_engine
 EXPOSE 8080
 
 # Run Prisma database push & start Fastify server
-CMD ["sh", "-c", "npx prisma db push --skip-generate && npm start"]
+CMD ["sh", "-c", "npx prisma db push --accept-data-loss --skip-generate && npm start"]

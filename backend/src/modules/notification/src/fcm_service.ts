@@ -30,6 +30,10 @@ if (
 }
 
 export class FcmService {
+  public static isConfigured(): boolean {
+    return isInitialized;
+  }
+
   /**
    * Sends a push notification to all active devices of a user.
    */

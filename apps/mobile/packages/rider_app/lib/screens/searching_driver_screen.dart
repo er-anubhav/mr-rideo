@@ -7,6 +7,7 @@ import 'package:shared/shared.dart';
 
 import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
+import '../widgets/ride_matched_modal.dart';
 
 class SearchingDriverScreen extends ConsumerStatefulWidget {
   const SearchingDriverScreen({super.key});
@@ -40,8 +41,20 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
     ref.listen<BookingState>(bookingProvider, (previous, next) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (next.status == RideBookingStatus.driverArriving ||
-            next.status == RideBookingStatus.inProgress) {
+        if (previous?.status != RideBookingStatus.driverArriving &&
+            next.status == RideBookingStatus.driverArriving) {
+          RideMatchedModal.show(
+            context,
+            driverName: next.driverName ?? 'Captain Vikram',
+            driverPhone: next.driverPhone ?? '+918888888888',
+            vehicleModel: next.vehicleModel ?? 'Maruti Swift Dzire',
+            vehiclePlate: next.vehicleNumber ?? 'UP32-CB-4321',
+            otp: next.otp ?? '4892',
+            onProceedToTracking: () {
+              if (mounted) context.go('/tracking');
+            },
+          );
+        } else if (next.status == RideBookingStatus.inProgress) {
           context.go('/tracking');
         }
       });

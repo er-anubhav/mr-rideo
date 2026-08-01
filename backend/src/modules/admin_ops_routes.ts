@@ -11,6 +11,7 @@ import { MatchingService } from './matching';
 import { getDistanceKm } from './pricing';
 import { WhatsAppConnectionManager } from './notification/whatsapp/connection_manager';
 import { notificationQueue } from './notification/queue/notification_queue';
+import { FcmService } from './notification/src/fcm_service';
 
 const requireAdmin = (request: FastifyRequest) => {
   const user = (request as any).user;
@@ -1053,38 +1054,172 @@ async function safeDeleteUsers(userIds: string[]) {
   server.post('/api/admin/notifications/broadcast', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       requireAdmin(request);
-      const { targetUserId, phone, title, body, mediaUrl } = (request.body as any) || {};
+      const { targetAudience, targetUserId, phone, title, body, mediaUrl } = (request.body as any) || {};
 
       if (!title || !body) {
         return reply.status(400).send({ error: 'Title and body are required for broadcast notification' });
       }
 
-      let recipientUser = null;
-      if (targetUserId) {
-        recipientUser = await prisma.user.findUnique({ where: { id: targetUserId } });
+      let targetUsers: { id: string; phone: string }[] = [];
+
+      if (targetAudience === 'ALL_RIDERS') {
+        targetUsers = await prisma.user.findMany({
+          where: { role: 'RIDER', status: 'ACTIVE' },
+          select: { id: true, phone: true },
+        });
+      } else if (targetAudience === 'ALL_DRIVERS') {
+        targetUsers = await prisma.user.findMany({
+          where: { role: 'DRIVER', status: 'ACTIVE' },
+          select: { id: true, phone: true },
+        });
+      } else if (targetAudience === 'ALL_USERS') {
+        targetUsers = await prisma.user.findMany({
+          where: { status: 'ACTIVE' },
+          select: { id: true, phone: true },
+        });
+      } else {
+        // Single user target
+        let recipientUser = null;
+        if (targetUserId) {
+          recipientUser = await prisma.user.findUnique({ where: { id: targetUserId } });
+        } else if (phone) {
+          recipientUser = await prisma.user.findUnique({ where: { phone } });
+        }
+
+        targetUsers = [{
+          id: recipientUser?.id || targetUserId || '',
+          phone: phone || recipientUser?.phone || '',
+        }];
       }
 
-      const outboxEvent = await prisma.outboxEvent.create({
-        data: {
+      if (targetUsers.length === 0) {
+        return reply.status(404).send({ error: 'No matching target users found for broadcast' });
+      }
+
+      const outboxEvents = await prisma.outboxEvent.createMany({
+        data: targetUsers.map((u) => ({
           eventType: 'CustomBroadcast',
           eventVersion: 'v1',
-          userId: targetUserId || null,
+          userId: u.id || null,
           payload: {
-            phone: phone || recipientUser?.phone || '',
+            phone: u.phone || '',
             title,
             body,
             mediaUrl,
           },
-        },
+        })),
       });
 
       return reply.send({
         success: true,
-        message: 'Personalized broadcast event created in Outbox for dispatch.',
-        eventId: outboxEvent.id,
+        message: `📢 Broadcast dispatched to ${outboxEvents.count} target recipient(s) via WhatsApp & FCM Push!`,
+        totalRecipients: outboxEvents.count,
       });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/notifications/broadcast');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 17. GET /api/admin/fcm/status - Returns FCM Engine status & device stats
+  server.get('/api/admin/fcm/status', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const isConfigured = FcmService.isConfigured();
+
+      const [totalActiveDevices, riderDevices, driverDevices, totalLogs] = await Promise.all([
+        prisma.userDevice.count({ where: { isActive: true } }),
+        prisma.userDevice.count({ where: { isActive: true, user: { role: 'RIDER' } } }),
+        prisma.userDevice.count({ where: { isActive: true, user: { role: 'DRIVER' } } }),
+        prisma.notificationLog.count({ where: { channel: 'FCM' } }),
+      ]);
+
+      return reply.send({
+        success: true,
+        fcm: {
+          configured: isConfigured,
+          totalActiveDevices,
+          riderDevices,
+          driverDevices,
+          totalDispatchedLogs: totalLogs,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in GET /api/admin/fcm/status');
+      return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
+    }
+  });
+
+  // 18. POST /api/admin/fcm/send - Send direct FCM Mobile Push Notification
+  server.post('/api/admin/fcm/send', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      requireAdmin(request);
+      const { targetAudience, phone, userId, title, body, deepLink, imageUrl } = (request.body as any) || {};
+
+      if (!title || !body) {
+        return reply.status(400).send({ error: 'Title and body are required for FCM push notification' });
+      }
+
+      if (!FcmService.isConfigured()) {
+        return reply.status(400).send({ error: 'Firebase Admin credentials missing on server. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY.' });
+      }
+
+      let targetUserIds: string[] = [];
+
+      if (targetAudience === 'ALL_RIDERS') {
+        const riders = await prisma.user.findMany({
+          where: { role: 'RIDER', status: 'ACTIVE' },
+          select: { id: true },
+        });
+        targetUserIds = riders.map((r) => r.id);
+      } else if (targetAudience === 'ALL_DRIVERS') {
+        const drivers = await prisma.user.findMany({
+          where: { role: 'DRIVER', status: 'ACTIVE' },
+          select: { id: true },
+        });
+        targetUserIds = drivers.map((d) => d.id);
+      } else if (targetAudience === 'ALL_USERS') {
+        const users = await prisma.user.findMany({
+          where: { status: 'ACTIVE' },
+          select: { id: true },
+        });
+        targetUserIds = users.map((u) => u.id);
+      } else {
+        // Single user target
+        let resolvedUserId = userId;
+        if (!resolvedUserId && phone) {
+          const u = await prisma.user.findUnique({ where: { phone } });
+          if (u) resolvedUserId = u.id;
+        }
+        if (resolvedUserId) {
+          targetUserIds = [resolvedUserId];
+        }
+      }
+
+      if (targetUserIds.length === 0) {
+        return reply.status(404).send({ error: 'No matching target users or active mobile devices found for push dispatch.' });
+      }
+
+      const extraData: Record<string, string> = {
+        deepLink: deepLink || '/home',
+      };
+      if (imageUrl) extraData.imageUrl = imageUrl;
+
+      // Dispatch FCM Push in parallel across targeted users
+      await Promise.all(
+        targetUserIds.map((targetId) =>
+          FcmService.sendPushNotification(targetId, title, body, extraData)
+        )
+      );
+
+      return reply.send({
+        success: true,
+        message: `⚡ FCM Mobile Push Notification dispatched to ${targetUserIds.length} target user(s)!`,
+        dispatchedCount: targetUserIds.length,
+      });
+    } catch (err: any) {
+      logger.error(err, 'Error in POST /api/admin/fcm/send');
       return reply.code(err.message === 'Admin access required' ? 403 : 500).send({ error: err.message });
     }
   });

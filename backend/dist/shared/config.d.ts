@@ -20,6 +20,9 @@ declare const configSchema: z.ZodObject<{
     FIREBASE_PRIVATE_KEY: z.ZodOptional<z.ZodString>;
     ADMIN_USERNAME: z.ZodDefault<z.ZodString>;
     ADMIN_PASSWORD: z.ZodDefault<z.ZodString>;
+    MATCH_DISPATCH_TIMEOUT_MS: z.ZodEffects<z.ZodDefault<z.ZodNumber>, number, unknown>;
+    MATCH_MAX_ATTEMPTS: z.ZodEffects<z.ZodDefault<z.ZodNumber>, number, unknown>;
+    DRIVER_REJECTION_COOLDOWN_MIN: z.ZodEffects<z.ZodDefault<z.ZodNumber>, number, unknown>;
 }, "strip", z.ZodTypeAny, {
     PORT: number;
     HOST: string;
@@ -30,6 +33,9 @@ declare const configSchema: z.ZodObject<{
     ENABLE_DEFAULT_CITY: boolean;
     ADMIN_USERNAME: string;
     ADMIN_PASSWORD: string;
+    MATCH_DISPATCH_TIMEOUT_MS: number;
+    MATCH_MAX_ATTEMPTS: number;
+    DRIVER_REJECTION_COOLDOWN_MIN: number;
     DATABASE_URL?: string | undefined;
     FAST2SMS_API_KEY?: string | undefined;
     CLOUDFLARE_R2_ACCOUNT_ID?: string | undefined;
@@ -62,6 +68,9 @@ declare const configSchema: z.ZodObject<{
     FIREBASE_PRIVATE_KEY?: string | undefined;
     ADMIN_USERNAME?: string | undefined;
     ADMIN_PASSWORD?: string | undefined;
+    MATCH_DISPATCH_TIMEOUT_MS?: unknown;
+    MATCH_MAX_ATTEMPTS?: unknown;
+    DRIVER_REJECTION_COOLDOWN_MIN?: unknown;
 }>;
 export declare const config: {
     PORT: number;
@@ -73,6 +82,9 @@ export declare const config: {
     ENABLE_DEFAULT_CITY: boolean;
     ADMIN_USERNAME: string;
     ADMIN_PASSWORD: string;
+    MATCH_DISPATCH_TIMEOUT_MS: number;
+    MATCH_MAX_ATTEMPTS: number;
+    DRIVER_REJECTION_COOLDOWN_MIN: number;
     DATABASE_URL?: string | undefined;
     FAST2SMS_API_KEY?: string | undefined;
     CLOUDFLARE_R2_ACCOUNT_ID?: string | undefined;

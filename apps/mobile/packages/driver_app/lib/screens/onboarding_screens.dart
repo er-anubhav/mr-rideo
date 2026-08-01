@@ -1599,7 +1599,7 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
 
               // Help Card
               GestureDetector(
-                onTap: () => _showHelpSupportModal(context),
+                onTap: () => context.push('/support'),
                 child: GlassCard(
                   borderRadius: 16,
                   child: Row(

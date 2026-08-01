@@ -85,59 +85,62 @@ export const notificationWorker = new Worker<GenericNotification>(
           providerMessageId: (waResult as any).providerMessageId,
         });
         logger.info({ eventId: notification.eventId, phone: notification.recipientPhone }, 'WhatsApp notification delivered successfully');
-        // RETURN IMMEDIATELY: Ensure FCM fallback does NOT trigger on WhatsApp success!
-        return;
-      }
-
-      // Record WhatsApp failure
-      logger.warn({ error: waResult.error, eventId: notification.eventId }, 'WhatsApp provider dispatch failed. Attempting FCM Push fallback...');
-      await IdempotencyService.recordLog({
-        idempotencyKey: waIdempotencyKey,
-        tripId: notification.tripId,
-        userId: notification.recipientUserId,
-        channel: 'WHATSAPP',
-        recipient: notification.recipientPhone,
-        template: notification.template,
-        status: 'FAILED',
-        provider: whatsappProvider.name,
-        error: waResult.error,
-      });
-    }
-
-    // 3. Fallback Dispatch: FCM Push Notification
-    if (notification.recipientUserId) {
-      const fcmIdempotencyKey = IdempotencyService.generateKey(notification.eventId, 'FCM');
-      const fcmResult = await fcmProvider.send(notification);
-
-      if (fcmResult.success) {
+      } else {
+        logger.warn({ error: waResult.error, eventId: notification.eventId }, 'WhatsApp provider dispatch failed.');
         await IdempotencyService.recordLog({
-          idempotencyKey: fcmIdempotencyKey,
+          idempotencyKey: waIdempotencyKey,
           tripId: notification.tripId,
           userId: notification.recipientUserId,
-          channel: 'FCM',
-          recipient: notification.recipientUserId,
+          channel: 'WHATSAPP',
+          recipient: notification.recipientPhone,
           template: notification.template,
-          status: 'DELIVERED',
-          provider: fcmProvider.name,
+          status: 'FAILED',
+          provider: whatsappProvider.name,
+          error: waResult.error,
         });
-        logger.info({ eventId: notification.eventId, userId: notification.recipientUserId }, 'FCM fallback notification delivered successfully');
-        return;
       }
-
-      await IdempotencyService.recordLog({
-        idempotencyKey: fcmIdempotencyKey,
-        tripId: notification.tripId,
-        userId: notification.recipientUserId,
-        channel: 'FCM',
-        recipient: notification.recipientUserId,
-        template: notification.template,
-        status: 'FAILED',
-        provider: fcmProvider.name,
-        error: fcmResult.error,
-      });
     }
 
-    throw new Error(`Notification dispatch failed across all available channels: ${waResult.error}`);
+    // 4. Dual / Fallback Dispatch: FCM Mobile Push Notification
+    let fcmResult: ProviderSendResult = { success: false, provider: fcmProvider.name, error: 'No recipient userId' };
+    if (notification.recipientUserId) {
+      const fcmIdempotencyKey = IdempotencyService.generateKey(notification.eventId, 'FCM');
+      const isFcmDelivered = await IdempotencyService.isDelivered(fcmIdempotencyKey);
+
+      if (!isFcmDelivered) {
+        fcmResult = await fcmProvider.send(notification);
+
+        if (fcmResult.success) {
+          await IdempotencyService.recordLog({
+            idempotencyKey: fcmIdempotencyKey,
+            tripId: notification.tripId,
+            userId: notification.recipientUserId,
+            channel: 'FCM',
+            recipient: notification.recipientUserId,
+            template: notification.template,
+            status: 'DELIVERED',
+            provider: fcmProvider.name,
+          });
+          logger.info({ eventId: notification.eventId, userId: notification.recipientUserId }, 'FCM push notification delivered successfully');
+        } else {
+          await IdempotencyService.recordLog({
+            idempotencyKey: fcmIdempotencyKey,
+            tripId: notification.tripId,
+            userId: notification.recipientUserId,
+            channel: 'FCM',
+            recipient: notification.recipientUserId,
+            template: notification.template,
+            status: 'FAILED',
+            provider: fcmProvider.name,
+            error: fcmResult.error,
+          });
+        }
+      }
+    }
+
+    if (!waResult.success && !fcmResult.success) {
+      throw new Error(`Notification dispatch failed across all available channels: WA (${waResult.error}), FCM (${fcmResult.error})`);
+    }
   },
   {
     connection,

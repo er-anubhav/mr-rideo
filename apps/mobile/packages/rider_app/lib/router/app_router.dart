@@ -15,6 +15,7 @@ import '../screens/tracking_screen.dart';
 import '../screens/trip_summary_screen.dart';
 import '../screens/user_profile_screens.dart';
 import '../screens/trip_history_screen.dart';
+import '../screens/rider_support_screen.dart';
 
 import '../widgets/location_gate.dart';
 
@@ -290,7 +291,11 @@ final GoRouter appRouter = GoRouter(
             ),
             GoRoute(
               path: '/profile/help',
-              builder: (context, state) => const HelpSupportScreen(),
+              builder: (context, state) => const RiderSupportScreen(),
+            ),
+            GoRoute(
+              path: '/help-support',
+              builder: (context, state) => const RiderSupportScreen(),
             ),
           ],
         ),

@@ -1,4 +1,5 @@
 export declare class FcmService {
+    static isConfigured(): boolean;
     /**
      * Sends a push notification to all active devices of a user.
      */

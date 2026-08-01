@@ -6,7 +6,7 @@ import { initializeWorkers } from './workers';
 async function bootstrap() {
   try {
     logger.info('Starting Mr. Rideo Backend Modular Monolith...');
-    initializeWorkers();
+    await initializeWorkers();
     const server = await createServer();
 
     const address = await server.listen({
