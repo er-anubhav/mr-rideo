@@ -234,10 +234,8 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
         children: [
           // ── Tab 1: FAQs ──
           faqsAsync.when(
-            data: (faqs) {
-              if (faqs.isEmpty) {
-                return const Center(child: Text('No FAQs available at the moment.'));
-              }
+            data: (faqsList) {
+              final faqs = faqsList.isNotEmpty ? faqsList : defaultDriverFaqs;
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: faqs.length,
@@ -245,18 +243,20 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                   final faq = faqs[index];
                   return Card(
                     margin: const EdgeInsets.only(bottom: 12),
+                    elevation: 1,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     child: ExpansionTile(
-                      leading: const Icon(Icons.help_outline, color: Colors.amber),
+                      leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
                       title: Text(
                         faq['question'] ?? '',
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
                       ),
                       children: [
                         Padding(
-                          padding: const EdgeInsets.all(16.0),
+                          padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
                           child: Text(
                             faq['answer'] ?? '',
-                            style: TextStyle(fontSize: 14, color: Colors.grey.shade700, height: 1.4),
+                            style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
                           ),
                         ),
                       ],
@@ -265,8 +265,62 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                 },
               );
             },
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, stack) => Center(child: Text('Error loading FAQs: $err')),
+            loading: () => ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: defaultDriverFaqs.length,
+              itemBuilder: (context, index) {
+                final faq = defaultDriverFaqs[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: ExpansionTile(
+                    leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
+                    title: Text(
+                      faq['question'] ?? '',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: Text(
+                          faq['answer'] ?? '',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            error: (_, __) => ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: defaultDriverFaqs.length,
+              itemBuilder: (context, index) {
+                final faq = defaultDriverFaqs[index];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: ExpansionTile(
+                    leading: Icon(LucideIcons.helpCircle, color: AppColors.primary),
+                    title: Text(
+                      faq['question'] ?? '',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textPrimary),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: Text(
+                          faq['answer'] ?? '',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
 
           // ── Tab 2: My Tickets ──
