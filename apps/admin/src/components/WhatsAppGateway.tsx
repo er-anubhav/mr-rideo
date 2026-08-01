@@ -203,7 +203,7 @@ export const WhatsAppGateway: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-7 w-full flex-1 space-y-6">
       {/* Top Header */}
       <div className="flex items-center justify-between flex-wrap gap-4 border-b border-slate-200 pb-5">
         <div>

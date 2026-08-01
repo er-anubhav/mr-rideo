@@ -70,7 +70,7 @@ export const NotificationControlCenter: React.FC = () => {
   };
 
   return (
-    <div className="p-7 flex-1 space-y-6">
+    <div className="p-7 w-full flex-1 space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4 flex-wrap pb-2 border-b border-slate-200">
         <div>
