@@ -341,10 +341,16 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                           const Text('No support tickets yet', style: TextStyle(fontSize: 16, color: Colors.grey)),
                           const SizedBox(height: 8),
                           ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                            ),
                             onPressed: () => _showNewTicketModal(context),
-                            icon: const Icon(Icons.add, color: Colors.white),
-                            label: const Text('Create Ticket', style: TextStyle(color: Colors.white)),
+                            icon: const Icon(LucideIcons.plus, color: Colors.white, size: 14),
+                            label: Text('Create Ticket', style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w400)),
                           ),
                         ],
                       ),
@@ -404,11 +410,11 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                     ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton.small(
         onPressed: () => _showNewTicketModal(context),
         backgroundColor: AppColors.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('Need Help?', style: TextStyle(color: Colors.white)),
+        tooltip: "Create Ticket",
+        child: const Icon(LucideIcons.plus, color: Colors.white, size: 18),
       ),
     );
   }
