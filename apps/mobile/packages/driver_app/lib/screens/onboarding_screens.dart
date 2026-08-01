@@ -742,6 +742,238 @@ void showDocumentPreviewDialog(BuildContext context, String title, String? s3Key
   );
 }
 
+// Global Driver Onboarding Help & FAQ BottomSheet
+void showDriverOnboardingHelpBottomSheet(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) {
+      return DraggableScrollableSheet(
+        initialChildSize: 0.78,
+        minChildSize: 0.5,
+        maxChildSize: 0.94,
+        expand: false,
+        builder: (_, scrollController) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+            child: ListView(
+              controller: scrollController,
+              children: [
+                // Top Handle Bar
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Header
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 24),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Driver Onboarding Help & FAQ",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            "Answers & guidance for KYC verification",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(LucideIcons.x, color: AppColors.textMuted),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Accordion FAQ Items
+                _buildFaqTile(
+                  question: "What documents are required to drive with Mr. Rideo?",
+                  answer:
+                      "You need 3 mandatory credentials:\n"
+                      "1. Driving License (DL) — Unexpired with clear photo and DL number.\n"
+                      "2. Aadhaar Card — Front side with 12-digit Aadhaar number.\n"
+                      "3. Vehicle Registration Certificate (RC) — For your 2W, 3W, cab, or EV.",
+                  icon: LucideIcons.fileCheck,
+                ),
+                _buildFaqTile(
+                  question: "How long does KYC document verification take?",
+                  answer:
+                      "Document verification usually takes between 15 minutes to 2 hours during operational hours. You will receive an instant WhatsApp alert and push notification as soon as your account is activated.",
+                  icon: LucideIcons.clock,
+                ),
+                _buildFaqTile(
+                  question: "What should I do if my document is rejected?",
+                  answer:
+                      "Ensure you capture a clear, well-lit photo with all 4 corners visible. Avoid glare, reflections, blurred text, or cropped document edges, then tap the document card to re-upload.",
+                  icon: LucideIcons.alertTriangle,
+                ),
+                _buildFaqTile(
+                  question: "Can I register with a commercial or electric vehicle (EV)?",
+                  answer:
+                      "Yes! Mr. Rideo supports all vehicle types including 2-wheelers, auto-rickshaws, cabs, commercial vehicles, and electric vehicles (EVs).",
+                  icon: LucideIcons.car,
+                ),
+                _buildFaqTile(
+                  question: "Are my personal documents safe and private?",
+                  answer:
+                      "Absolutely. Your personal identity documents are encrypted using AES-256 and stored on encrypted Cloudflare R2 cloud vaults strictly for official verification purposes.",
+                  icon: LucideIcons.shieldCheck,
+                ),
+                _buildFaqTile(
+                  question: "Can I update my phone number or vehicle details later?",
+                  answer:
+                      "Yes, you can edit your vehicle details and personal information anytime from your Driver Profile menu after logging in.",
+                  icon: LucideIcons.userCheck,
+                ),
+
+                const SizedBox(height: 20),
+                const Divider(),
+                const SizedBox(height: 12),
+
+                // Contact Support Section
+                Text(
+                  "Still need help with your onboarding?",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          side: BorderSide(color: AppColors.primary),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: Icon(LucideIcons.messageSquare, size: 18, color: AppColors.primary),
+                        label: Text(
+                          "Partner Chat",
+                          style: GoogleFonts.plusJakartaSans(
+                            color: AppColors.primary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          context.push('/support');
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: const Icon(LucideIcons.phoneCall, size: 18, color: Colors.white),
+                        label: Text(
+                          "WhatsApp Help",
+                          style: GoogleFonts.plusJakartaSans(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text("Connecting to WhatsApp Partner Support...")),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+Widget _buildFaqTile({
+  required String question,
+  required String answer,
+  required IconData icon,
+}) {
+  return Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Theme(
+      data: ThemeData().copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        leading: Icon(icon, color: AppColors.primary, size: 20),
+        title: Text(
+          question,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 14, top: 0),
+        children: [
+          Text(
+            answer,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 // 5. Document Upload Screen
 class DocumentUploadScreen extends ConsumerStatefulWidget {
   const DocumentUploadScreen({super.key});
@@ -897,7 +1129,7 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("✅ Document uploaded successfully!"),
+          content: Text("Document uploaded successfully!"),
           backgroundColor: AppColors.success,
           duration: const Duration(seconds: 2),
         ),
@@ -964,6 +1196,13 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
             }
           },
         ),
+        actions: [
+          IconButton(
+            icon: Icon(LucideIcons.helpCircle, color: AppColors.primary),
+            tooltip: "Onboarding Help & FAQ",
+            onPressed: () => showDriverOnboardingHelpBottomSheet(context),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Padding(
@@ -1014,6 +1253,36 @@ class _DocumentUploadScreenState extends ConsumerState<DocumentUploadScreen> {
                 onTap: () => _uploadDocument('rc'),
               ),
 
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: () => showDriverOnboardingHelpBottomSheet(context),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.helpCircle, color: AppColors.primary, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "Need help uploading documents or KYC FAQ?",
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      Icon(LucideIcons.chevronRight, color: AppColors.primary, size: 16),
+                    ],
+                  ),
+                ),
+              ),
 
               const Spacer(),
               PrimaryButton(
@@ -1196,61 +1465,7 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
   }
 
   void _showFaqDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return Dialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Verification FAQs",
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(LucideIcons.x, color: AppColors.textMuted, size: 18),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  "Q: How long does verification take?\nA: Typically 2 to 24 hours after uploading all valid credentials.",
-                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  "Q: Why was a document rejected?\nA: Common reasons include blurry photos, expired licenses, or cropped numbers.",
-                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-                ),
-                const SizedBox(height: 14),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    minimumSize: const Size.fromHeight(38),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text("Got it", style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 13)),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    showDriverOnboardingHelpBottomSheet(context);
   }
 
   void _showHelpSupportModal(BuildContext context) {
