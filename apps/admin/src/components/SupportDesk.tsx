@@ -50,7 +50,14 @@ export default function SupportDesk() {
     try {
       const response = await axios.get('/api/admin/tickets', authHeader);
       if (response.data && response.data.tickets) {
-        setTickets(response.data.tickets);
+        const fetchedTickets: SupportTicket[] = response.data.tickets;
+        setTickets(fetchedTickets);
+
+        // Keep selectedTicket updated with full message history thread
+        setSelectedTicket((currentSelected) => {
+          if (!currentSelected) return fetchedTickets[0] || null;
+          return fetchedTickets.find((t) => t.id === currentSelected.id) || currentSelected;
+        });
       }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to fetch customer support tickets');
@@ -69,7 +76,7 @@ export default function SupportDesk() {
   const handleResolveTicket = async (ticketId: string, status: string = 'RESOLVED') => {
     setSubmitting(true);
     try {
-      await axios.post(
+      const res = await axios.post(
         `/api/admin/tickets/${ticketId}/reply`,
         {
           replyMessage: replyText.trim() || undefined,
@@ -78,20 +85,10 @@ export default function SupportDesk() {
         authHeader
       );
       setReplyText('');
-      fetchTickets();
-      if (selectedTicket && selectedTicket.id === ticketId) {
-        setSelectedTicket((prev) =>
-          prev
-            ? {
-                ...prev,
-                status: status,
-                description: replyText.trim()
-                  ? `${prev.description}\n\n--- [Admin Support Reply] ---\n${replyText.trim()}`
-                  : prev.description,
-              }
-            : null
-        );
+      if (res.data && res.data.ticket) {
+        setSelectedTicket(res.data.ticket);
       }
+      await fetchTickets();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Failed to update ticket');
     } finally {
