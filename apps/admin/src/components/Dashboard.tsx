@@ -196,7 +196,7 @@ function ViewDocsModal({
             {driver.documents.map((doc, idx) => {
               const docUrl = doc.s3Key.startsWith('http') || doc.s3Key.startsWith('data:')
                 ? doc.s3Key
-                : `/api/admin/documents/view?key=${encodeURIComponent(doc.s3Key)}`;
+                : `${getBase()}/documents/view?key=${encodeURIComponent(doc.s3Key)}`;
 
               return (
                 <div key={doc.id || idx} className="p-3 border rounded-xl bg-slate-50 flex flex-col justify-between space-y-2.5 shadow-sm">

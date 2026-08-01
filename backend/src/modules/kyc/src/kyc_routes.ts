@@ -23,15 +23,13 @@ const adminRejectSchema = z.object({
 });
 
 export async function kycRoutes(server: FastifyInstance) {
-  server.addHook('preHandler', verifyJwtMiddleware);
-
   // Driver endpoints
   const directUploadSchema = z.object({
     docType: z.enum(['AADHAAR_FRONT', 'AADHAAR_BACK', 'SELFIE', 'DL', 'RC', 'INSURANCE', 'VEHICLE_PHOTO']),
     base64Data: z.string(),
   });
 
-  server.post('/api/kyc/upload', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.post('/api/kyc/upload', { preValidation: [verifyJwtMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       let user = (request as any).user;
       if (user?.userId && user?.role !== 'DRIVER') {
@@ -88,7 +86,7 @@ export async function kycRoutes(server: FastifyInstance) {
     }
   });
 
-  server.post('/api/kyc/upload-url', async (request: FastifyRequest, reply: FastifyReply) => {
+  server.post('/api/kyc/upload-url', { preValidation: [verifyJwtMiddleware] }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const user = (request as any).user;
       if (user.role !== 'DRIVER') {

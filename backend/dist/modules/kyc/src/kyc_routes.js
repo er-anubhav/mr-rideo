@@ -24,13 +24,12 @@ const adminRejectSchema = zod_1.z.object({
     reason: zod_1.z.string(),
 });
 async function kycRoutes(server) {
-    server.addHook('preHandler', auth_1.verifyJwtMiddleware);
     // Driver endpoints
     const directUploadSchema = zod_1.z.object({
         docType: zod_1.z.enum(['AADHAAR_FRONT', 'AADHAAR_BACK', 'SELFIE', 'DL', 'RC', 'INSURANCE', 'VEHICLE_PHOTO']),
         base64Data: zod_1.z.string(),
     });
-    server.post('/api/kyc/upload', async (request, reply) => {
+    server.post('/api/kyc/upload', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             let user = request.user;
             if (user?.userId && user?.role !== 'DRIVER') {
@@ -78,7 +77,7 @@ async function kycRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/kyc/upload-url', async (request, reply) => {
+    server.post('/api/kyc/upload-url', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const user = request.user;
             if (user.role !== 'DRIVER') {
