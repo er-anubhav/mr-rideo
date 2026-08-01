@@ -1729,6 +1729,8 @@ class _KycPendingScreenState extends ConsumerState<KycPendingScreen>
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
+
               // Help Card
               GestureDetector(
                 onTap: () => context.push('/support'),
