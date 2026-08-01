@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
   final _subjectController = TextEditingController();
   final _messageController = TextEditingController();
   bool _isSubmitting = false;
+  Timer? _ticketListTimer;
 
   final List<String> _categories = [
     'ACCOUNT_KYC',
@@ -50,10 +52,16 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
     } else {
       _subjectController.text = 'KYC Verification Assistance';
     }
+
+    // Auto-poll support tickets every 4 seconds to get real-time admin replies/updates
+    _ticketListTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      ref.read(driverTicketsProvider.notifier).fetchTickets();
+    });
   }
 
   @override
   void dispose() {
+    _ticketListTimer?.cancel();
     _tabController.dispose();
     _subjectController.dispose();
     _messageController.dispose();
@@ -402,10 +410,14 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                         ],
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: ticketsState.tickets.length,
-                      itemBuilder: (context, index) {
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        await ref.read(driverTicketsProvider.notifier).fetchTickets();
+                      },
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: ticketsState.tickets.length,
+                        itemBuilder: (context, index) {
                         final ticket = ticketsState.tickets[index];
                         return Card(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -455,6 +467,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                         );
                       },
                     ),
+                  ),
         ],
       ),
       floatingActionButton: FloatingActionButton.small(
@@ -478,9 +491,22 @@ class DriverTicketChatScreen extends ConsumerStatefulWidget {
 class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen> {
   final _replyController = TextEditingController();
   bool _isSending = false;
+  Timer? _chatPollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Auto-poll support thread messages every 3 seconds for live replies
+    _chatPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted) {
+        ref.invalidate(ticketMessagesProvider(widget.ticket.id));
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _chatPollTimer?.cancel();
     _replyController.dispose();
     super.dispose();
   }
@@ -567,10 +593,14 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
                 if (messages.isEmpty) {
                   return const Center(child: Text('No messages in thread yet.'));
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(ticketMessagesProvider(widget.ticket.id));
+                  },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
                     final msg = messages[index];
                     final isDriver = msg.senderRole == 'DRIVER';
 
@@ -611,7 +641,8 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
                       ),
                     );
                   },
-                );
+                ),
+              );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, _) => Center(child: Text('Error loading messages: $err')),
