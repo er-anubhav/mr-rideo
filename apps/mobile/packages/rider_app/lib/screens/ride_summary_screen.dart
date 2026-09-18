@@ -111,48 +111,13 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                 ? 'cab'
                 : 'cab_xl';
 
-    final nearbyVehicles = [
-      NearbyDriver(
-        id: '${activeVehicleType}_1',
-        name: 'Captain 1',
-        lat: pLat + 0.0018,
-        lng: pLng + 0.0014,
-        vehicleType: activeVehicleType,
-        heading: 45.0,
-      ),
-      NearbyDriver(
-        id: '${activeVehicleType}_2',
-        name: 'Captain 2',
-        lat: pLat - 0.0014,
-        lng: pLng + 0.0021,
-        vehicleType: activeVehicleType,
-        heading: 135.0,
-      ),
-      NearbyDriver(
-        id: '${activeVehicleType}_3',
-        name: 'Captain 3',
-        lat: pLat + 0.0022,
-        lng: pLng - 0.0016,
-        vehicleType: activeVehicleType,
-        heading: 220.0,
-      ),
-      NearbyDriver(
-        id: '${activeVehicleType}_4',
-        name: 'Captain 4',
-        lat: pLat - 0.0019,
-        lng: pLng - 0.0012,
-        vehicleType: activeVehicleType,
-        heading: 310.0,
-      ),
-      NearbyDriver(
-        id: '${activeVehicleType}_5',
-        name: 'Captain 5',
-        lat: pLat + 0.0009,
-        lng: pLng - 0.0024,
-        vehicleType: activeVehicleType,
-        heading: 90.0,
-      ),
-    ];
+    final realDrivers = ref.watch(nearbyDriversProvider);
+    final nearbyVehicles = realDrivers.where((d) {
+      if (activeVehicleType == 'cab_xl') {
+        return d.vehicleType == 'cab' || d.vehicleType == 'cab_xl';
+      }
+      return d.vehicleType == activeVehicleType;
+    }).toList();
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -261,6 +226,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                               location.pickupAddress,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12,
+                                fontWeight: FontWeight.w500,
                                 color: AppColors.textSecondary,
                               ),
                               maxLines: 1,
@@ -273,6 +239,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                                   : location.destinationAddress,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 13,
+                                fontWeight: FontWeight.w500,
                                 color: AppColors.textPrimary,
                               ),
                               maxLines: 1,
@@ -308,11 +275,12 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                           children: [
                             const Icon(LucideIcons.creditCard, color: AppColors.primary, size: 16),
                             const SizedBox(width: 8),
-                            Expanded(
+                             Expanded(
                               child: Text(
                                 "Mr. Rideo Wallet (₹345)",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textPrimary,
                                 ),
                                 overflow: TextOverflow.ellipsis,
@@ -334,6 +302,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                           "Add Promo",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -359,7 +328,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                         tripDurationEta: tripDurationEta,
                         price: price,
                       );
-                      context.push('/searching-driver');
+                      context.go('/searching-driver');
                     },
                   ),
                 ],
@@ -429,6 +398,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                     vehicle['name'] as String,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
                     maxLines: 1,
@@ -438,6 +408,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                     vehicle['subtitle'] as String,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
+                      fontWeight: FontWeight.w400,
                       color: AppColors.textSecondary,
                     ),
                     maxLines: 1,
@@ -454,6 +425,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                   isEstimating ? "--" : "₹${(vehicle['price'] as double).toStringAsFixed(0)}",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -461,6 +433,7 @@ class _RideSummaryScreenState extends ConsumerState<RideSummaryScreen> {
                   isEstimating ? "Calculating..." : vehicle['eta'] as String,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11,
+                    fontWeight: FontWeight.w500,
                     color: isEstimating ? AppColors.textSecondary : AppColors.success,
                   ),
                 ),

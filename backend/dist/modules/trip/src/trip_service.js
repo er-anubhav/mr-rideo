@@ -62,6 +62,7 @@ function mapTripToState(dbTrip, rider) {
         dropoffAddress: dbTrip.dropoffAddress,
         price: Number(dbTrip.estimatedFare),
         otp: dbTrip.riderOtp,
+        rideVersion: dbTrip.rideVersion ? dbTrip.rideVersion.toString() : '1',
         createdAt: dbTrip.createdAt.getTime(),
         startedAt: dbTrip.startedAt?.getTime(),
         completedAt: dbTrip.completedAt?.getTime(),
@@ -172,6 +173,7 @@ class TripService {
                     data: {
                         status: 'ASSIGNED',
                         driverId,
+                        rideVersion: { increment: 1 },
                     },
                 });
                 // 2. Mark DispatchAttempt as ACCEPTED
@@ -282,7 +284,10 @@ class TripService {
             throw new errors_1.BadRequestError(`Invalid transition from ${currentTrip.status} to ARRIVED`);
         const dbTrip = await prisma_1.prisma.trip.update({
             where: { id: tripId },
-            data: { status: 'ARRIVED' },
+            data: {
+                status: 'ARRIVED',
+                rideVersion: { increment: 1 },
+            },
         });
         const rider = await prisma_1.prisma.user.findUnique({ where: { id: dbTrip.riderId } });
         const trip = mapTripToState(dbTrip, rider);
@@ -319,6 +324,7 @@ class TripService {
             data: {
                 status: 'IN_PROGRESS',
                 startedAt: new Date(),
+                rideVersion: { increment: 1 },
             },
         });
         const rider = await prisma_1.prisma.user.findUnique({ where: { id: updatedTrip.riderId } });
@@ -341,6 +347,7 @@ class TripService {
                 status: 'COMPLETED',
                 completedAt: new Date(),
                 finalFare: dbTrip.estimatedFare,
+                rideVersion: { increment: 1 },
             },
         });
         const rider = await prisma_1.prisma.user.findUnique({ where: { id: updatedTrip.riderId } });
@@ -386,6 +393,7 @@ class TripService {
                     status: 'CANCELLED',
                     cancelledBy: isValidUuid ? actorId : null,
                     cancellationReason: reason,
+                    rideVersion: { increment: 1 },
                 },
             });
             // Clear active offer key in Redis if any

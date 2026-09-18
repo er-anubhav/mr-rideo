@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,11 +18,52 @@ class TripSummaryScreen extends ConsumerStatefulWidget {
 class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
   int _selectedRating = 5;
   final TextEditingController _commentController = TextEditingController();
+  Timer? _paymentPollTimer;
+  bool _isPaid = false;
+  String _paymentMethod = 'UPI';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startPaymentPolling();
+    });
+  }
 
   @override
   void dispose() {
+    _paymentPollTimer?.cancel();
     _commentController.dispose();
     super.dispose();
+  }
+
+  void _startPaymentPolling() {
+    final booking = ref.read(bookingProvider);
+    final tripId = booking.tripId;
+    if (tripId == null || tripId.isEmpty) return;
+
+    _paymentPollTimer?.cancel();
+    _paymentPollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_isPaid || !mounted) {
+        _paymentPollTimer?.cancel();
+        return;
+      }
+
+      try {
+        final res = await ApiClient().get('/v1/payment/trip/$tripId/status');
+        if (!mounted) return;
+        if (res != null && res['payment'] != null) {
+          final payment = res['payment'];
+          if (payment['status'] == 'COMPLETED') {
+            _paymentPollTimer?.cancel();
+            setState(() {
+              _isPaid = true;
+              _paymentMethod = payment['method'] ?? 'UPI';
+            });
+          }
+        }
+      } catch (_) {}
+    });
   }
 
   @override
@@ -40,42 +82,38 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
     final String destination = location.destinationAddress.isNotEmpty
         ? location.destinationAddress
         : "Destination";
-    // Truncate long destination names for wallet label
-    final String walletLabel = destination.length > 30
-        ? destination.substring(0, 30)
-        : destination;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               // Success check circle
               Center(
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.1),
+                    color: AppColors.success,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    LucideIcons.checkCircle,
-                    color: AppColors.success,
-                    size: 48,
+                  child: const Icon(
+                    LucideIcons.check,
+                    color: Colors.white,
+                    size: 40,
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               Center(
                 child: Text(
                   "You Have Arrived",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 24,
-                    
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: -0.5,
                     color: AppColors.textPrimary,
                   ),
@@ -83,18 +121,68 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
               ),
               Center(
                 child: Text(
-                  "Hope you had a comfortable ride with Mr. Rideo",
+                  "Destination: $destination",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
+                    fontSize: 13,
                     color: AppColors.textSecondary,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(height: 36),
+              const SizedBox(height: 20),
+
+              // Dynamic Payment Status Banner
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: (_isPaid ? AppColors.success : AppColors.primary).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: (_isPaid ? AppColors.success : AppColors.primary).withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _isPaid ? LucideIcons.checkCircle2 : LucideIcons.qrCode,
+                      color: _isPaid ? AppColors.success : AppColors.primary,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isPaid ? "Payment Received" : "Payment Pending",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _isPaid
+                                ? "₹${grandTotal.toStringAsFixed(2)} confirmed via $_paymentMethod"
+                                : "Please scan the Dynamic UPI QR on your driver's screen or pay cash.",
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
 
               // 1. Receipt Breakdown Card
               GlassCard(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -105,7 +193,7 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                           "Trip Receipt",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
-                            
+                            fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -119,13 +207,14 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                             vehicleLabel,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.primary,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     _buildReceiptRow("Base Fare", "₹${baseFare.toStringAsFixed(2)}"),
                     const SizedBox(height: 8),
                     _buildReceiptRow("Taxes & GST", "₹${taxes.toStringAsFixed(2)}"),
@@ -138,10 +227,10 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          "Total Amount Paid",
+                          "Total Amount",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14,
-                            
+                            fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -149,7 +238,7 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                           "₹${grandTotal.toStringAsFixed(2)}",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 20,
-                            
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -158,27 +247,27 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
 
               // 2. Interactive Star Rating Picker
               Center(
                 child: Text(
                   "Rate Your Ride Experience",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15,
-                    
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(5, (index) {
                   final starVal = index + 1;
                   final isLit = starVal <= _selectedRating;
                   return IconButton(
-                    iconSize: 36,
+                    iconSize: 34,
                     icon: Icon(
                       isLit ? Icons.star : Icons.star_border,
                       color: isLit ? AppColors.primary : AppColors.textMuted,
@@ -191,39 +280,36 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
                   );
                 }),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
 
               // Feedback Comments Box
               TextField(
                 controller: _commentController,
                 maxLines: 2,
-                style: GoogleFonts.plusJakartaSans(fontSize: 14, color: AppColors.textPrimary),
+                style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppColors.textPrimary),
                 decoration: const InputDecoration(
                   hintText: "Add your review (optional)...",
-                  contentPadding: EdgeInsets.all(14),
+                  contentPadding: EdgeInsets.all(12),
                 ),
               ),
 
-              const Spacer(),
+              const SizedBox(height: 24),
 
               // Submit & Done Button
               PrimaryButton(
                 text: "Done",
                 onPressed: () {
-                  // Save user rating to the most recent trip
                   final trips = ref.read(tripHistoryProvider);
                   if (trips.isNotEmpty) {
                     final latestTripId = trips.first["id"] as String;
                     ref.read(tripHistoryProvider.notifier).updateTripRating(latestTripId, _selectedRating);
                   }
-                  // Deduct actual ride fare from wallet
-                  ref.read(walletProvider.notifier).deductMoney(grandTotal, walletLabel);
                   ref.read(bookingProvider.notifier).reset();
                   ref.read(locationProvider.notifier).clearDestination();
                   context.go('/home');
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -246,7 +332,7 @@ class _TripSummaryScreenState extends ConsumerState<TripSummaryScreen> {
           value,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 13,
-            
+            fontWeight: FontWeight.w500,
             color: isPromo ? AppColors.success : AppColors.textPrimary,
           ),
         ),

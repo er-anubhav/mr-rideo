@@ -28,6 +28,7 @@ function mapTripToState(dbTrip: any, rider: any): TripState {
     dropoffAddress: dbTrip.dropoffAddress,
     price: Number(dbTrip.estimatedFare),
     otp: dbTrip.riderOtp,
+    rideVersion: dbTrip.rideVersion ? dbTrip.rideVersion.toString() : '1',
     createdAt: dbTrip.createdAt.getTime(),
     startedAt: dbTrip.startedAt?.getTime(),
     completedAt: dbTrip.completedAt?.getTime(),
@@ -166,6 +167,7 @@ export class TripService {
           data: {
             status: 'ASSIGNED',
             driverId,
+            rideVersion: { increment: 1 },
           },
         });
 
@@ -295,7 +297,10 @@ export class TripService {
 
     const dbTrip = await prisma.trip.update({
       where: { id: tripId },
-      data: { status: 'ARRIVED' },
+      data: {
+        status: 'ARRIVED',
+        rideVersion: { increment: 1 },
+      },
     });
 
     const rider = await prisma.user.findUnique({ where: { id: dbTrip.riderId } });
@@ -340,6 +345,7 @@ export class TripService {
       data: {
         status: 'IN_PROGRESS',
         startedAt: new Date(),
+        rideVersion: { increment: 1 },
       },
     });
 
@@ -370,6 +376,7 @@ export class TripService {
         status: 'COMPLETED',
         completedAt: new Date(),
         finalFare: dbTrip.estimatedFare,
+        rideVersion: { increment: 1 },
       },
     });
 
@@ -435,6 +442,7 @@ export class TripService {
           status: 'CANCELLED',
           cancelledBy: isValidUuid ? actorId : null,
           cancellationReason: reason,
+          rideVersion: { increment: 1 },
         },
       });
 

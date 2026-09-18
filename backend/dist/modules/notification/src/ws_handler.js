@@ -249,10 +249,19 @@ async function handleWebSocketConnection(connection, request) {
                 sendNearbyDrivers(registeredId, latitude, longitude, socket);
                 return;
             }
-            if (type === 'driver_location_update') {
-                const { latitude, longitude, heading } = message;
-                if (registeredId !== '') {
-                    await matching_1.MatchingService.updateDriverLocation(registeredId, latitude, longitude, heading);
+            if (type === 'PING' || type === 'ping') {
+                if (registeredRole === 'DRIVER' && registeredId) {
+                    await redis_1.redisClient.hset(`driver:data:${registeredId}`, 'lastSeen', Date.now().toString()).catch(() => { });
+                }
+                socket.send(JSON.stringify({ type: 'PONG' }));
+                return;
+            }
+            if (type === 'driver_location_update' || type === 'LOCATION_UPDATE' || type === 'location_update') {
+                const latitude = message.latitude ?? message.lat;
+                const longitude = message.longitude ?? message.lng;
+                const heading = message.heading;
+                if (registeredId !== '' && latitude !== undefined && longitude !== undefined) {
+                    await matching_1.MatchingService.updateDriverLocation(registeredId, Number(latitude), Number(longitude), heading !== undefined ? Number(heading) : undefined);
                     // Broadcast to all subscribed riders since a driver location has changed!
                     broadcastNearbyDriversToRiders();
                     // Check if any riders are waiting for a ride in this area!
@@ -268,8 +277,8 @@ async function handleWebSocketConnection(connection, request) {
                         // Use Pub/Sub to send location update to rider across instances
                         await pubsub_service_1.PubSubService.publishToUser(activeTrip.riderId, {
                             type: 'location_update',
-                            lat: latitude,
-                            lng: longitude,
+                            lat: Number(latitude),
+                            lng: Number(longitude),
                             eta: activeTrip.status === 'IN_PROGRESS' ? '8 mins' : '2 mins',
                         });
                     }

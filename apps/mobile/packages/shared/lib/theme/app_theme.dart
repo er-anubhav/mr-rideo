@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  static Brightness _brightness = Brightness.dark; // Default to dark as per current design
+  static Brightness _brightness = Brightness.light; // Default always light mode
 
   static Brightness get brightness => _brightness;
 

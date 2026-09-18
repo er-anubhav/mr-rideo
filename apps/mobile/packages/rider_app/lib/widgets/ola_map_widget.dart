@@ -232,7 +232,18 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _styleLoaded = false;
+    final ctrl = _controller;
+    _controller = null;
+    _pickupSymbol = null;
+    _destSymbol = null;
+    _userSymbol = null;
+    _driverSymbol = null;
+    _routeLine = null;
+    _nearbySymbols.clear();
+    try {
+      ctrl?.dispose();
+    } catch (_) {}
     super.dispose();
   }
 
@@ -242,6 +253,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   void _onStyleLoaded() {
+    if (!mounted || _controller == null) return;
     setState(() => _styleLoaded = true);
     _syncMarkersAndRoute();
   }
@@ -249,15 +261,25 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   // ── Sync state → map ─────────────────────────────────────────────────────────
   Future<void> _syncMarkersAndRoute() async {
     final ctrl = _controller;
-    if (ctrl == null) return;
+    if (ctrl == null || !mounted || !_styleLoaded) return;
 
-    await _ensureMarkerImages(ctrl);
-    await _syncPickupMarker(ctrl);
-    await _syncDestMarker(ctrl);
-    await _syncUserMarker(ctrl);
-    await _syncDriverMarker(ctrl);
-    await _syncNearbyDrivers(ctrl);
-    await _syncRoute(ctrl);
+    try {
+      await _ensureMarkerImages(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncPickupMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncDestMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncUserMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncDriverMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncNearbyDrivers(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncRoute(ctrl);
+    } catch (e) {
+      debugPrint('Map sync exception caught safely: $e');
+    }
   }
 
   Future<void> _ensureMarkerImages(MapLibreMapController ctrl) async {
@@ -465,14 +487,25 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'bottom',
       ));
     } else {
-      await ctrl.updateSymbol(_pickupSymbol!, SymbolOptions(geometry: pos));
+      try {
+        await ctrl.updateSymbol(_pickupSymbol!, SymbolOptions(geometry: pos));
+      } catch (_) {
+        _pickupSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_pickup_img',
+          iconSize: 1.5,
+          iconAnchor: 'bottom',
+        ));
+      }
     }
   }
 
   Future<void> _syncDestMarker(MapLibreMapController ctrl) async {
     if (!widget.showDestMarker) {
       if (_destSymbol != null) {
-        await ctrl.removeSymbol(_destSymbol!);
+        try {
+          await ctrl.removeSymbol(_destSymbol!);
+        } catch (_) {}
         _destSymbol = null;
       }
       return;
@@ -490,14 +523,25 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'bottom',
       ));
     } else {
-      await ctrl.updateSymbol(_destSymbol!, SymbolOptions(geometry: pos));
+      try {
+        await ctrl.updateSymbol(_destSymbol!, SymbolOptions(geometry: pos));
+      } catch (_) {
+        _destSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_dest_img',
+          iconSize: 1.5,
+          iconAnchor: 'bottom',
+        ));
+      }
     }
   }
 
   Future<void> _syncUserMarker(MapLibreMapController ctrl) async {
     if (!widget.showUserLocation) {
       if (_userSymbol != null) {
-        await ctrl.removeSymbol(_userSymbol!);
+        try {
+          await ctrl.removeSymbol(_userSymbol!);
+        } catch (_) {}
         _userSymbol = null;
       }
       return;
@@ -516,10 +560,19 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_userSymbol!, SymbolOptions(
-        geometry: pos,
-        iconImage: 'custom_user_img',
-      ));
+      try {
+        await ctrl.updateSymbol(_userSymbol!, SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_user_img',
+        ));
+      } catch (_) {
+        _userSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_user_img',
+          iconSize: 1.0,
+          iconAnchor: 'center',
+        ));
+      }
     }
   }
 
@@ -528,7 +581,9 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     final lng = widget.driverLng;
     if (lat == null || lng == null) {
       if (_driverSymbol != null) {
-        await ctrl.removeSymbol(_driverSymbol!);
+        try {
+          await ctrl.removeSymbol(_driverSymbol!);
+        } catch (_) {}
         _driverSymbol = null;
       }
       return;
@@ -543,10 +598,19 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(
-        geometry: pos,
-        iconImage: 'custom_driver_img',
-      ));
+      try {
+        await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_driver_img',
+        ));
+      } catch (_) {
+        _driverSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_driver_img',
+          iconSize: 1.0,
+          iconAnchor: 'center',
+        ));
+      }
     }
   }
 
@@ -559,7 +623,11 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
     // Remove stale markers
     final toRemove = _nearbySymbols.keys.where((k) => !currentIds.contains(k)).toList();
     for (final id in toRemove) {
-      await ctrl.removeSymbol(_nearbySymbols[id]!);
+      if (_nearbySymbols[id] != null) {
+        try {
+          await ctrl.removeSymbol(_nearbySymbols[id]!);
+        } catch (_) {}
+      }
       _nearbySymbols.remove(id);
     }
 
@@ -568,10 +636,20 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       final pos = LatLng(d.lat, d.lng);
 
       if (_nearbySymbols.containsKey(d.id)) {
-        await ctrl.updateSymbol(_nearbySymbols[d.id]!, SymbolOptions(
-          geometry: pos,
-          iconImage: 'custom_driver_img',
-        ));
+        try {
+          await ctrl.updateSymbol(_nearbySymbols[d.id]!, SymbolOptions(
+            geometry: pos,
+            iconImage: 'custom_driver_img',
+          ));
+        } catch (_) {
+          final sym = await ctrl.addSymbol(SymbolOptions(
+            geometry: pos,
+            iconImage: 'custom_driver_img',
+            iconSize: 0.8,
+            iconAnchor: 'center',
+          ));
+          _nearbySymbols[d.id] = sym;
+        }
       } else {
         final sym = await ctrl.addSymbol(SymbolOptions(
           geometry: pos,
@@ -749,7 +827,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
           ),
           onMapCreated: _onMapCreated,
           onStyleLoadedCallback: _onStyleLoaded,
-          myLocationEnabled: widget.showUserLocation,
+          myLocationEnabled: false,
           myLocationRenderMode: MyLocationRenderMode.normal,
           myLocationTrackingMode: MyLocationTrackingMode.none,
           trackCameraPosition: false,

@@ -269,14 +269,14 @@ class ProfileScreen extends ConsumerWidget {
           "Driver Profile",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -288,7 +288,7 @@ class ProfileScreen extends ConsumerWidget {
                     GestureDetector(
                       onTap: () => _showPhotoUploadOptions(context, ref),
                       child: CircleAvatar(
-                        radius: 50,
+                        radius: 44,
                         backgroundColor: AppColors.surfaceCard,
                         backgroundImage: state.avatarUrl != null && state.avatarUrl!.isNotEmpty
                             ? _getAvatarImage(state.avatarUrl)
@@ -297,7 +297,7 @@ class ProfileScreen extends ConsumerWidget {
                             ? Icon(
                                 LucideIcons.user,
                                 color: AppColors.primary.withValues(alpha: 0.8),
-                                size: 56,
+                                size: 48,
                               )
                             : null,
                       ),
@@ -305,46 +305,47 @@ class ProfileScreen extends ConsumerWidget {
                     GestureDetector(
                       onTap: () => _showPhotoUploadOptions(context, ref),
                       child: Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(6),
                         decoration: const BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(LucideIcons.camera, color: Colors.white, size: 16),
+                        child: const Icon(LucideIcons.camera, color: Colors.white, size: 14),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               Center(
                 child: Text(
                   state.driverName ?? state.riderName ?? "Driver Partner",
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w400,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppColors.success.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.shieldCheck, color: AppColors.success, size: 14),
-                      const SizedBox(width: 6),
+                      Icon(LucideIcons.shieldCheck, color: AppColors.success, size: 13),
+                      const SizedBox(width: 5),
                       Text(
                         "KYC Verified",
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.success,
                         ),
                       ),
@@ -352,46 +353,144 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 16),
 
-              // 2. Personal & Vehicle Info Card
-              _buildSectionHeader("VEHICLE DETAILS"),
-              const SizedBox(height: 12),
+              // 2. Quick Performance Metrics Row
+              Row(
+                children: [
+                  _buildStatTile("Rating", "4.9 ⭐", LucideIcons.star, Colors.amber),
+                  const SizedBox(width: 8),
+                  _buildStatTile("Trips", "1,420+", LucideIcons.car, AppColors.primary),
+                  const SizedBox(width: 8),
+                  _buildStatTile("Acceptance", "98%", LucideIcons.checkCircle2, AppColors.success),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // 3. Personal Information
+              _buildSectionHeader("PERSONAL INFORMATION"),
+              const SizedBox(height: 6),
               GlassCard(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(20.0),
+                borderRadius: 14,
+                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+                child: Column(
+                  children: [
+                    _buildInfoRow("Phone Number", "+91 98765 43210"),
+                    const SizedBox(height: 10),
+                    _buildInfoRow("Email Address", "driver.partner@mrrideo.com"),
+                    const SizedBox(height: 10),
+                    _buildInfoRow("Operating City", state.locationLabel),
+                    const SizedBox(height: 10),
+                    _buildInfoRow("Emergency Contact", "+91 98123 45678"),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // 4. Personal & Vehicle Info Card
+              _buildSectionHeader("VEHICLE DETAILS"),
+              const SizedBox(height: 6),
+              GlassCard(
+                borderRadius: 14,
+                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
                 child: Column(
                   children: [
                     _buildInfoRow("Vehicle Model", state.vehicleModel ?? "Tata Nexon EV"),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     _buildInfoRow("License Plate", state.vehicleNumber ?? "UP32-AB-9999"),
-                    const SizedBox(height: 16),
-                    _buildInfoRow("Fuel Type", "Electric (EV)"),
+                    const SizedBox(height: 10),
+                    _buildInfoRow("Category", "Comfort SUV"),
+                    const SizedBox(height: 10),
+                    _buildInfoRow("Fuel & Year", "Electric (EV) · 2023"),
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 16),
 
-              // 3. Document Status
+              // 5. Document Status
               _buildSectionHeader("UPLOADED DOCUMENTS"),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               GlassCard(
-                borderRadius: 20,
-                padding: const EdgeInsets.all(20.0),
+                borderRadius: 14,
+                padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
                 child: Column(
                   children: [
-                    _buildDocStatusRow("Driving License", true),
-                    const SizedBox(height: 16),
-                    _buildDocStatusRow("Aadhaar Card", true),
-                    const SizedBox(height: 16),
-                    _buildDocStatusRow("Vehicle Insurance", true),
-                    const SizedBox(height: 16),
-                    _buildDocStatusRow("Registration Certificate (RC)", true),
+                    _buildDocStatusRow("Driving License", "DL-0420220091812", true),
+                    const SizedBox(height: 10),
+                    _buildDocStatusRow("Aadhaar Card", "XXXX-XXXX-8821", true),
+                    const SizedBox(height: 10),
+                    _buildDocStatusRow("Vehicle Insurance", "Exp Nov 2027", true),
+                    const SizedBox(height: 10),
+                    _buildDocStatusRow("Registration (RC)", "Commercial Permit", true),
+                    const SizedBox(height: 10),
+                    _buildDocStatusRow("Pollution (PUC)", "Exp Oct 2026", true),
                   ],
                 ),
               ),
+              const SizedBox(height: 20),
+
+              // 6. Version & Company Footer
+              Center(
+                child: Column(
+                  children: [
+                    Text(
+                      "Mr. Rideo Driver v1.9",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Door to Destination Technologies Pvt Ltd",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatTile(String label, String value, IconData icon, Color iconColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: iconColor, size: 16),
+            const SizedBox(width: 4),
+            Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -401,10 +500,10 @@ class ProfileScreen extends ConsumerWidget {
     return Text(
       title,
       style: GoogleFonts.plusJakartaSans(
-        fontSize: 12,
-        fontWeight: FontWeight.w400,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w500,
         color: AppColors.textSecondary,
-        letterSpacing: 1.5,
+        letterSpacing: 1.2,
       ),
     );
   }
@@ -416,15 +515,15 @@ class ProfileScreen extends ConsumerWidget {
         Text(
           label,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
+            fontSize: 12.5,
             color: AppColors.textSecondary,
           ),
         ),
         Text(
           value,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
@@ -432,25 +531,40 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDocStatusRow(String label, bool isVerified) {
+  Widget _buildDocStatusRow(String label, String detail, bool isVerified) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            color: AppColors.textPrimary,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                detail,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 10.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
         Row(
           children: [
-            Icon(LucideIcons.check, color: AppColors.success, size: 16),
-            const SizedBox(width: 6),
+            Icon(LucideIcons.checkCircle2, color: AppColors.success, size: 14),
+            const SizedBox(width: 4),
             Text(
               "Verified",
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
                 color: AppColors.success,
               ),
             ),

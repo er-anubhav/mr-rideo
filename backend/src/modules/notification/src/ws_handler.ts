@@ -259,10 +259,20 @@ export async function handleWebSocketConnection(connection: any, request: Fastif
         return;
       }
 
-      if (type === 'driver_location_update') {
-        const { latitude, longitude, heading } = message;
-        if (registeredId !== '') {
-          await MatchingService.updateDriverLocation(registeredId, latitude, longitude, heading);
+      if (type === 'PING' || type === 'ping') {
+        if (registeredRole === 'DRIVER' && registeredId) {
+          await redisClient.hset(`driver:data:${registeredId}`, 'lastSeen', Date.now().toString()).catch(() => {});
+        }
+        socket.send(JSON.stringify({ type: 'PONG' }));
+        return;
+      }
+
+      if (type === 'driver_location_update' || type === 'LOCATION_UPDATE' || type === 'location_update') {
+        const latitude = message.latitude ?? message.lat;
+        const longitude = message.longitude ?? message.lng;
+        const heading = message.heading;
+        if (registeredId !== '' && latitude !== undefined && longitude !== undefined) {
+          await MatchingService.updateDriverLocation(registeredId, Number(latitude), Number(longitude), heading !== undefined ? Number(heading) : undefined);
           
           // Broadcast to all subscribed riders since a driver location has changed!
           broadcastNearbyDriversToRiders();
@@ -282,8 +292,8 @@ export async function handleWebSocketConnection(connection: any, request: Fastif
             // Use Pub/Sub to send location update to rider across instances
             await PubSubService.publishToUser(activeTrip.riderId, {
               type: 'location_update',
-              lat: latitude,
-              lng: longitude,
+              lat: Number(latitude),
+              lng: Number(longitude),
               eta: activeTrip.status === 'IN_PROGRESS' ? '8 mins' : '2 mins',
             });
           }

@@ -11,6 +11,7 @@ const messaging_1 = require("firebase-admin/messaging");
 const config_1 = require("../../../shared/config");
 const logger_1 = require("../../../shared/logger");
 const prisma_1 = require("../../../shared/prisma");
+const trace_context_1 = require("../../../shared/trace_context");
 let isInitialized = false;
 try {
     let rawJson = null;
@@ -62,18 +63,43 @@ class FcmService {
      * Sends a push notification to all active devices of a user.
      */
     static async sendPushNotification(userId, title, body, data) {
-        if (!isInitialized)
-            return;
+        if (!isInitialized) {
+            return { success: false, sentCount: 0, reason: 'Firebase Admin SDK not initialized on server' };
+        }
         try {
             const devices = await prisma_1.prisma.userDevice.findMany({
                 where: { userId, isActive: true },
             });
+            if (devices.length === 0) {
+                return { success: false, sentCount: 0, reason: 'No active device registered for user' };
+            }
             const validDevices = devices.filter((d) => d.fcmToken && !d.fcmToken.startsWith('fcm_dev_'));
+            logger_1.logger.info({ userId, totalDevices: devices.length, validCount: validDevices.length, tokens: validDevices.map(d => d.fcmToken) }, '[FCM Debug] Found active devices');
             if (validDevices.length === 0) {
                 logger_1.logger.info({ userId }, '[FCM] User has no valid Google FCM registration token (placeholder fcm_dev_ tokens filtered).');
-                return;
+                return {
+                    success: false,
+                    sentCount: 0,
+                    reason: 'Device uses placeholder fcm_dev_ token (runs on emulator/dev without Google Play Services FCM token)',
+                };
             }
             const tokens = validDevices.map((d) => d.fcmToken);
+            const activeTrace = (0, trace_context_1.getTraceContext)();
+            const traceData = {};
+            if (activeTrace) {
+                if (activeTrace.traceId)
+                    traceData.trace_id = activeTrace.traceId;
+                if (activeTrace.commandId)
+                    traceData.command_id = activeTrace.commandId;
+                if (activeTrace.eventId)
+                    traceData.event_id = activeTrace.eventId;
+                if (activeTrace.tripId)
+                    traceData.trip_id = activeTrace.tripId;
+            }
+            const mergedData = {
+                ...(data || {}),
+                ...traceData,
+            };
             const message = {
                 tokens,
                 notification: {
@@ -96,9 +122,10 @@ class FcmService {
                         },
                     },
                 },
-                data: data || {},
+                data: mergedData,
             };
             const response = await (0, messaging_1.getMessaging)().sendEachForMulticast(message);
+            logger_1.logger.info({ userId, successCount: response.successCount, failureCount: response.failureCount, responses: response.responses }, '[FCM Debug] Multicast response received');
             // Cleanup stale tokens
             const staleTokenIds = [];
             response.responses.forEach((res, idx) => {
@@ -117,9 +144,11 @@ class FcmService {
                 });
                 logger_1.logger.info(`Cleaned up ${staleTokenIds.length} stale FCM tokens for user ${userId}`);
             }
+            return { success: true, sentCount: response.successCount };
         }
         catch (err) {
             logger_1.logger.error({ err, userId }, 'Failed to send FCM push notification');
+            return { success: false, sentCount: 0, reason: err.message };
         }
     }
 }

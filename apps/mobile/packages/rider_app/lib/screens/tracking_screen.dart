@@ -38,12 +38,11 @@ class TrackingScreen extends ConsumerWidget {
     final defaultLng = currentLoc.value?.longitude ?? 80.9400;
 
     // Listen for state changes to show notifications or navigate
-    ref.listen<BookingState>(bookingProvider, (previous, next) {
-      if (next.status == RideBookingStatus.completed) {
+    ref.listen<RideBackendState?>(rideBackendStateProvider, (previous, next) {
+      if (next == RideBackendState.completed) {
         ScaffoldMessenger.of(context).clearSnackBars();
         context.go('/trip-summary');
-      } else if (previous?.status == RideBookingStatus.driverArriving &&
-          next.status == RideBookingStatus.inProgress) {
+      } else if (previous == RideBackendState.arriving && next == RideBackendState.tripStarted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -56,6 +55,13 @@ class TrackingScreen extends ConsumerWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
+      }
+    });
+
+    ref.listen<BookingState>(bookingProvider, (previous, next) {
+      if (next.status == RideBookingStatus.completed) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        context.go('/trip-summary');
       }
     });
 
@@ -154,7 +160,7 @@ class TrackingScreen extends ConsumerWidget {
                               : "Reconnecting • Tap to retry",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
-                            fontWeight: FontWeight.w400,
+                            fontWeight: FontWeight.w500,
                             color: Colors.white,
                           ),
                         ),
@@ -275,7 +281,7 @@ class TrackingScreen extends ConsumerWidget {
                                       : "On the Way • ETA ${booking.eta ?? '15 min'}",
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 15,
-                                    fontWeight: FontWeight.w400,
+                                    fontWeight: FontWeight.w500,
                                     color: AppColors.textPrimary,
                                   ),
                                   overflow: TextOverflow.ellipsis,
@@ -293,7 +299,7 @@ class TrackingScreen extends ConsumerWidget {
                                 "PIN",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w400,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textSecondary,
                                   letterSpacing: 0.5,
                                 ),
@@ -342,7 +348,7 @@ class TrackingScreen extends ConsumerWidget {
                                 "Heading to: ${location.destinationAddress}",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w400,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textSecondary,
                                 ),
                                 maxLines: 1,
@@ -406,7 +412,7 @@ class TrackingScreen extends ConsumerWidget {
                                     "4.9",
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w400,
+                                      fontWeight: FontWeight.w500,
                                       color: AppColors.textSecondary,
                                     ),
                                   ),
@@ -494,6 +500,7 @@ class TrackingScreen extends ConsumerWidget {
                                 "Payment • Cash / UPI",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textSecondary,
                                 ),
                               ),
@@ -638,24 +645,52 @@ class TrackingScreen extends ConsumerWidget {
             ),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(dialogCtx);
-              // Deduct cancellation fee from wallet
-              ref.read(walletProvider.notifier).deductMoney(25.0, "Cancellation Fee");
-              ref.read(bookingProvider.notifier).reset();
-              ref.read(locationProvider.notifier).clearDestination();
+              try {
+                final success = await RideSyncManager().cancelActiveRide(
+                  reason: "Rider cancelled from tracking screen",
+                );
+                if (success && context.mounted) {
+                  ref.read(walletProvider.notifier).deductMoney(25.0, "Cancellation Fee");
+                  ref.read(bookingProvider.notifier).reset();
+                  ref.read(locationProvider.notifier).clearDestination();
 
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    "Ride cancelled. ₹25 cancellation fee applied.",
-                    style: GoogleFonts.plusJakartaSans(color: Colors.white),
-                  ),
-                  backgroundColor: AppColors.error,
-                ),
-              );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Ride cancelled. ₹25 cancellation fee applied.",
+                        style: GoogleFonts.plusJakartaSans(color: Colors.white),
+                      ),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
 
-              context.go('/home');
+                  context.go('/home');
+                } else if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Driver already accepted or status changed! Staying on active trip.",
+                        style: GoogleFonts.plusJakartaSans(color: Colors.white),
+                      ),
+                      backgroundColor: AppColors.warning,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "Network error during cancel. Reconciling backend state...",
+                        style: GoogleFonts.plusJakartaSans(color: Colors.white),
+                      ),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,

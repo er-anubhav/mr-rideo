@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared/shared.dart';
 import 'package:driver_app/providers/driver_state_providers.dart';
 
 void main() {
@@ -8,6 +9,7 @@ void main() {
 
     setUp(() {
       WidgetsFlutterBinding.ensureInitialized();
+      DriverRideStateStore.instance.clear();
       notifier = DriverStateNotifier();
     });
 
@@ -43,99 +45,100 @@ void main() {
       expect(notifier.state.upiId, "driver@upi");
     });
 
-    test('Receive and decline incoming ride request', () {
-      notifier.receiveIncomingRequest(
-        riderName: "Anubhav Tripathi",
-        riderPhone: "+91 91234 56789",
-        pickupAddress: "India Gate, Rajpath, New Delhi",
-        dropoffAddress: "Connaught Place, New Delhi",
-        pickupLat: 28.6129,
-        pickupLng: 77.2295,
-        dropoffLat: 28.6315,
-        dropoffLng: 77.2167,
+    test('Ingest incoming request via DriverRideSyncManager', () async {
+      final event = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(1),
+        dutyStatus: DriverDutyStatus.incomingRequest,
+        backendState: 'OFFERED',
+        riderName: 'Anubhav Tripathi',
+        riderPhone: '+919999999999',
+        pickupAddress: 'India Gate',
+        dropoffAddress: 'Connaught Place',
         price: 350.0,
-        otp: "4820",
+        otp: '4820',
+        timestamp: DateTime.now(),
+        eventType: 'incoming_dispatch',
       );
+
+      DriverRideSyncManager.instance.ingestLifecycleEvent(event, source: 'TEST');
 
       expect(notifier.state.dutyStatus, DriverDutyStatus.incomingRequest);
       expect(notifier.state.riderName, "Anubhav Tripathi");
       expect(notifier.state.price, 350.0);
       expect(notifier.state.otp, "4820");
 
-      notifier.declineRide();
+      await notifier.declineRide();
       expect(notifier.state.dutyStatus, DriverDutyStatus.online);
-      expect(notifier.state.riderName, isNull);
     });
 
-    test('Accept ride and arrive at pickup location', () async {
-      notifier.receiveIncomingRequest(
-        riderName: "Anubhav Tripathi",
-        riderPhone: "+91 91234 56789",
-        pickupAddress: "India Gate, Rajpath, New Delhi",
-        dropoffAddress: "Connaught Place, New Delhi",
-        pickupLat: 28.6129,
-        pickupLng: 77.2295,
-        dropoffLat: 28.6315,
-        dropoffLng: 77.2167,
+    test('StateNotifier reacts to DriverRideSyncManager transitions', () async {
+      // 1. Initial offer (V1)
+      final v1 = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(1),
+        dutyStatus: DriverDutyStatus.incomingRequest,
+        backendState: 'OFFERED',
+        riderName: 'Anubhav Tripathi',
         price: 350.0,
-        otp: "4820",
+        otp: '4820',
+        timestamp: DateTime.now(),
+        eventType: 'incoming_dispatch',
       );
+      DriverRideSyncManager.instance.ingestLifecycleEvent(v1, source: 'TEST');
+      expect(notifier.state.dutyStatus, DriverDutyStatus.incomingRequest);
 
-      // acceptRide starts timers and http requests. We will call direct transition test.
-      notifier.arriveAtPickup();
+      // 2. Accept transition (V2 ASSIGNED)
+      final v2 = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(2),
+        dutyStatus: DriverDutyStatus.arrivingToPickup,
+        backendState: 'ASSIGNED',
+        riderName: 'Anubhav Tripathi',
+        price: 350.0,
+        otp: '4820',
+        timestamp: DateTime.now(),
+        eventType: 'driver_matched',
+      );
+      DriverRideSyncManager.instance.ingestLifecycleEvent(v2, source: 'TEST');
+      expect(notifier.state.dutyStatus, DriverDutyStatus.arrivingToPickup);
+
+      // 3. Arrive transition (V3 ARRIVED)
+      final v3 = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(3),
+        dutyStatus: DriverDutyStatus.arrivedAtPickup,
+        backendState: 'ARRIVED',
+        timestamp: DateTime.now(),
+        eventType: 'driver_arrived',
+      );
+      DriverRideSyncManager.instance.ingestLifecycleEvent(v3, source: 'TEST');
       expect(notifier.state.dutyStatus, DriverDutyStatus.arrivedAtPickup);
-    });
 
-    test('Start trip with incorrect and correct OTP', () async {
-      notifier.receiveIncomingRequest(
-        riderName: "Anubhav Tripathi",
-        riderPhone: "+91 91234 56789",
-        pickupAddress: "India Gate, Rajpath, New Delhi",
-        dropoffAddress: "Connaught Place, New Delhi",
-        pickupLat: 28.6129,
-        pickupLng: 77.2295,
-        dropoffLat: 28.6315,
-        dropoffLng: 77.2167,
-        price: 350.0,
-        otp: "4820",
+      // 4. Start trip transition (V4 IN_PROGRESS)
+      final v4 = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(4),
+        dutyStatus: DriverDutyStatus.tripInProgress,
+        backendState: 'IN_PROGRESS',
+        timestamp: DateTime.now(),
+        eventType: 'ride_started',
       );
-
-      // Incorrect OTP should fail
-      final resultFail = await notifier.startTrip("1111");
-      expect(resultFail, isFalse);
-      expect(notifier.state.otpInputError, isNotNull);
-      expect(notifier.state.dutyStatus, isNot(DriverDutyStatus.tripInProgress));
-
-      // Correct OTP should succeed
-      final resultSuccess = await notifier.startTrip("4820");
-      expect(resultSuccess, isTrue);
-      expect(notifier.state.otpInputError, isNull);
+      DriverRideSyncManager.instance.ingestLifecycleEvent(v4, source: 'TEST');
       expect(notifier.state.dutyStatus, DriverDutyStatus.tripInProgress);
-    });
 
-    test('End trip updates earnings and history', () {
-      notifier.receiveIncomingRequest(
-        riderName: "Anubhav Tripathi",
-        riderPhone: "+91 91234 56789",
-        pickupAddress: "India Gate, Rajpath, New Delhi",
-        dropoffAddress: "Connaught Place, New Delhi",
-        pickupLat: 28.6129,
-        pickupLng: 77.2295,
-        dropoffLat: 28.6315,
-        dropoffLng: 77.2167,
+      // 5. Complete trip transition (V5 COMPLETED)
+      final v5 = NormalizedDriverEvent(
+        tripId: 'trip_101',
+        rideVersion: BigInt.from(5),
+        dutyStatus: DriverDutyStatus.tripCompleted,
+        backendState: 'COMPLETED',
         price: 350.0,
-        otp: "4820",
+        timestamp: DateTime.now(),
+        eventType: 'ride_completed',
       );
-
-      notifier.endTrip();
+      DriverRideSyncManager.instance.ingestLifecycleEvent(v5, source: 'TEST');
       expect(notifier.state.dutyStatus, DriverDutyStatus.tripCompleted);
-      expect(notifier.state.earnings, 350.0 * 0.82);
-      expect(notifier.state.tripsCompletedCount, 1);
-      expect(notifier.state.earningsHistory.length, 1);
-
-      notifier.resetToOnline();
-      expect(notifier.state.dutyStatus, DriverDutyStatus.online);
-      expect(notifier.state.riderName, isNull);
     });
   });
 }

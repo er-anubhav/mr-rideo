@@ -33,18 +33,18 @@ class WalletScreen extends ConsumerWidget {
           "Mr. Rideo Wallet",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Balance Card with Gradient Purple Border (No Background Fill)
+              // Balance Card with Gradient Purple Border
               CustomPaint(
                 painter: _GradientBorderPainter(
                   gradient: const LinearGradient(
@@ -57,29 +57,29 @@ class WalletScreen extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   strokeWidth: 1.5,
-                  borderRadius: 24,
+                  borderRadius: 14,
                 ),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         "TOTAL BALANCE",
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.textSecondary,
                           letterSpacing: 1.2,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       Text(
                         "₹${wallet.balance.toStringAsFixed(2)}",
                         style: GoogleFonts.nunitoSans(
-                          fontSize: 38,
-                          fontWeight: FontWeight.w200,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w500,
                           letterSpacing: -0.5,
                           color: AppColors.textPrimary,
                         ),
@@ -88,39 +88,39 @@ class WalletScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
 
               // Quick Add Money Section
               Text(
                 "Quick Top Up",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   _buildQuickAmount(context, ref, 100),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   _buildQuickAmount(context, ref, 200),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   _buildQuickAmount(context, ref, 500),
                 ],
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 12),
 
               Text(
                 "Transaction History",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
 
               // Transaction List
               Expanded(
@@ -133,20 +133,20 @@ class WalletScreen extends ConsumerWidget {
                       )
                     : ListView.separated(
                         itemCount: wallet.transactions.length,
-                        separatorBuilder: (context, index) => Divider(color: AppColors.border),
+                        separatorBuilder: (context, index) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final tx = wallet.transactions[index];
                           return Container(
-                            padding: const EdgeInsets.all(12),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
                               color: AppColors.surfaceCard,
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.all(10),
+                                  padding: const EdgeInsets.all(7),
                                   decoration: BoxDecoration(
                                     color: (tx.contains("deducted") ? AppColors.error : AppColors.success).withValues(alpha: 0.12),
                                     shape: BoxShape.circle,
@@ -154,16 +154,16 @@ class WalletScreen extends ConsumerWidget {
                                   child: Icon(
                                     tx.contains("deducted") ? LucideIcons.arrowUpRight : LucideIcons.arrowDownLeft,
                                     color: tx.contains("deducted") ? AppColors.error : AppColors.success,
-                                    size: 16,
+                                    size: 14,
                                   ),
                                 ),
-                                const SizedBox(width: 14),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     tx,
                                     style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w400,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
                                       color: AppColors.textPrimary,
                                     ),
                                   ),
@@ -193,12 +193,12 @@ class WalletScreen extends ConsumerWidget {
         onTap: () {
           ref.read(walletProvider.notifier).addMoney(amount);
         },
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: isDark ? 0.15 : 0.08),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: AppColors.primary.withValues(alpha: isDark ? 0.3 : 0.2),
               width: 1,
@@ -207,8 +207,8 @@ class WalletScreen extends ConsumerWidget {
           child: Text(
             "+₹${amount.toStringAsFixed(0)}",
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               color: textColor,
             ),
           ),
@@ -250,18 +250,18 @@ class ProfileScreen extends ConsumerWidget {
           "My Profile",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               // Profile Card Details
               Center(
                 child: Column(
@@ -271,7 +271,7 @@ class ProfileScreen extends ConsumerWidget {
                         GestureDetector(
                           onTap: () => _showPhotoUploadOptions(context, ref),
                           child: CircleAvatar(
-                            radius: 68,
+                            radius: 54,
                             backgroundImage: _getAvatarImage(profile.avatarUrl),
                           ).border(color: AppColors.primary, width: 3),
                         ),
@@ -281,7 +281,7 @@ class ProfileScreen extends ConsumerWidget {
                           child: GestureDetector(
                             onTap: () => _showPhotoUploadOptions(context, ref),
                             child: Container(
-                              padding: const EdgeInsets.all(10),
+                              padding: const EdgeInsets.all(8),
                               decoration: const BoxDecoration(
                                 color: AppColors.primary,
                                 shape: BoxShape.circle,
@@ -289,46 +289,47 @@ class ProfileScreen extends ConsumerWidget {
                               child: const Icon(
                                 LucideIcons.camera,
                                 color: Colors.white,
-                                size: 18,
+                                size: 15,
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       profile.name,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w300,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w500,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       profile.phone,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 14,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                         color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     InkWell(
                       onTap: () => _showEditProfileBottomSheet(context, ref),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(18),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
                           color: editBtnBg,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: editBtnBorder),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(LucideIcons.edit2, size: 13, color: editBtnColor),
-                            const SizedBox(width: 6),
+                            Icon(LucideIcons.edit2, size: 12.5, color: editBtnColor),
+                            const SizedBox(width: 5),
                             Text(
                               "Edit Profile",
                               style: GoogleFonts.plusJakartaSans(
@@ -344,17 +345,17 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 22),
 
               Text(
                 "Account Options",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w500,
                   color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
 
               _buildOptionRow(
                 LucideIcons.user,
@@ -383,17 +384,31 @@ class ProfileScreen extends ConsumerWidget {
               _buildThemeOptionRow(context, ref),
 
               const Spacer(),
-              // Version Card
+              // Version & Company Footer
               Center(
-                child: Text(
-                  "Mr. Rideo v1.0.0",
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
+                child: Column(
+                  children: [
+                    Text(
+                      "Mr. Rideo v1.9",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Door to Destination Technologies Pvt Ltd",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
           ),
         ),
@@ -406,18 +421,18 @@ class ProfileScreen extends ConsumerWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 8.0),
+        padding: const EdgeInsets.symmetric(vertical: 7.0, horizontal: 8.0),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: AppColors.surfaceCard,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: AppColors.textSecondary, size: 18),
+              child: Icon(icon, color: AppColors.textSecondary, size: 16),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,21 +440,23 @@ class ProfileScreen extends ConsumerWidget {
                   Text(
                     title,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
                   ),
                   Text(
                     subtitle,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 18),
+            Icon(LucideIcons.chevronRight, color: AppColors.textMuted, size: 16),
           ],
         ),
       ),
@@ -1638,6 +1655,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
           "Security & SOS Settings",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
@@ -1663,6 +1681,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                           "Emergency SOS Assistance",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -1671,6 +1690,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                           "In an emergency, tapping the SOS button will notify your emergency contacts and share your real-time tracking details.",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textSecondary,
                           ),
                         ),
@@ -1690,6 +1710,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                   "SOS Contacts",
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -1700,7 +1721,10 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                   icon: Icon(_showAddForm ? LucideIcons.x : LucideIcons.plus, size: 16, color: AppColors.primary),
                   label: Text(
                     _showAddForm ? "Cancel" : "Add New",
-                    style: GoogleFonts.plusJakartaSans(color: AppColors.primary),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
               ],
@@ -1754,7 +1778,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                       contact.name.substring(0, 1).toUpperCase(),
                       style: GoogleFonts.plusJakartaSans(
                         color: AppColors.primary,
-                        fontWeight: FontWeight.w300,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -1762,6 +1786,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                     contact.name,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -1769,6 +1794,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                     contact.phone,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textMuted,
                     ),
                   ),
@@ -1788,6 +1814,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
               "Security Options",
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
+                fontWeight: FontWeight.w500,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -1843,6 +1870,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                   title,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -1850,6 +1878,7 @@ class _SecuritySosScreenState extends ConsumerState<SecuritySosScreen> {
                   subtitle,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textMuted,
                   ),
                 ),

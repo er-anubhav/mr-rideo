@@ -28,25 +28,27 @@ class HomeScreen extends ConsumerWidget {
     final history = ref.watch(searchHistoryProvider);
     final bookmarks = ref.watch(bookmarksProvider);
     final booking = ref.watch(bookingProvider);
+    final backendState = ref.watch(rideBackendStateProvider);
+    final syncStatus = ref.watch(rideSyncStatusProvider);
 
-    // Auto-navigate to active ride if app is opened/reopened during an active trip
-    ref.listen<BookingState>(bookingProvider, (previous, next) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        if (next.status == RideBookingStatus.searching) {
-          context.go('/searching-driver');
-        } else if (next.status == RideBookingStatus.driverArriving || next.status == RideBookingStatus.inProgress) {
-          context.go('/tracking');
-        }
-      });
-    });
-
+    // Auto-navigate to active ride derived from RideStateStore backendState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      if (booking.status == RideBookingStatus.searching) {
+      final currentPath = GoRouterState.of(context).uri.path;
+      if (currentPath == '/searching-driver' ||
+          currentPath == '/tracking' ||
+          currentPath == '/destination-picker' ||
+          currentPath == '/ride-summary' ||
+          currentPath == '/trip-summary') {
+        return;
+      }
+      final targetScreen = mapBackendStateToScreen(backendState, syncStatus, bookingStatus: booking.status);
+      if (targetScreen == RiderScreenState.searchingDriver && currentPath != '/searching-driver') {
         context.go('/searching-driver');
-      } else if (booking.status == RideBookingStatus.driverArriving || booking.status == RideBookingStatus.inProgress) {
+      } else if (targetScreen == RiderScreenState.tracking && currentPath != '/tracking') {
         context.go('/tracking');
+      } else if (targetScreen == RiderScreenState.tripSummary && currentPath != '/trip-summary') {
+        context.go('/trip-summary');
       }
     });
 
@@ -85,7 +87,7 @@ class HomeScreen extends ConsumerWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(LucideIcons.mapPin, color: AppColors.primary, size: 18),
+                            const Icon(LucideIcons.mapPin, color: AppColors.primary, size: 18),
                             const SizedBox(width: 8),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 140),
@@ -93,7 +95,7 @@ class HomeScreen extends ConsumerWidget {
                                 location.pickupAddress.isNotEmpty ? location.pickupAddress : "Current Location",
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w300,
+                                  fontWeight: FontWeight.w500,
                                   color: AppColors.textPrimary,
                                 ),
                                 maxLines: 1,
@@ -128,6 +130,7 @@ class HomeScreen extends ConsumerWidget {
                                   "₹${wallet.balance.toStringAsFixed(0)}",
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14,
+                                    fontWeight: FontWeight.w500,
                                     color: AppColors.textPrimary,
                                   ),
                                 ),
@@ -152,8 +155,8 @@ class HomeScreen extends ConsumerWidget {
               padding: EdgeInsets.only(
                 left: 16,
                 right: 16,
-                top: 10,
-                bottom: MediaQuery.of(context).padding.bottom + 6,
+                top: 6,
+                bottom: MediaQuery.of(context).padding.bottom,
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -179,26 +182,27 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 2),
 
                   // Greeting
                   Text(
                     "Hello, ${profile.name.split(' ')[0]} 👋",
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textSecondary,
                     ),
                   ),
                   Text(
                     "Where are you going?",
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 18,
-                      letterSpacing: -0.5,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.4,
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
 
                   // Search Bar Pill
                   GestureDetector(
@@ -206,8 +210,8 @@ class HomeScreen extends ConsumerWidget {
                       context.push('/destination-picker');
                     },
                     child: Container(
-                      height: 46,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      height: 38,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
                         borderRadius: BorderRadius.circular(24),
@@ -222,7 +226,7 @@ class HomeScreen extends ConsumerWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
                               color: AppColors.textMuted,
-                              fontWeight: FontWeight.w400,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const Spacer(),
@@ -240,9 +244,10 @@ class HomeScreen extends ConsumerWidget {
                                 Text(
                                   "Now",
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
-                                  ),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textSecondary,
+                                ),
                                 ),
                               ],
                             ),
@@ -251,11 +256,11 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
 
                   // Saved Places (Bookmarks + Common Tag Buttons)
                   SizedBox(
-                    height: 38,
+                    height: 32,
                     child: Builder(
                       builder: (context) {
                         const commonTags = [
@@ -293,7 +298,7 @@ class HomeScreen extends ConsumerWidget {
                                     context.push('/ride-summary');
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: AppColors.surfaceCard,
                                       borderRadius: BorderRadius.circular(18),
@@ -309,7 +314,7 @@ class HomeScreen extends ConsumerWidget {
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 12,
                                             color: AppColors.textPrimary,
-                                            fontWeight: FontWeight.w300,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
                                       ],
@@ -325,7 +330,7 @@ class HomeScreen extends ConsumerWidget {
                                 child: GestureDetector(
                                   onTap: () => context.push('/destination-picker?saveTag=$tagLabel'),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: AppColors.surfaceCard,
                                       borderRadius: BorderRadius.circular(18),
@@ -395,7 +400,7 @@ class HomeScreen extends ConsumerWidget {
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 12,
                                           color: AppColors.textPrimary,
-                                          fontWeight: FontWeight.w300,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                     ],
@@ -435,6 +440,8 @@ class HomeScreen extends ConsumerWidget {
                           );
                         }
 
+
+
                         return ListView(
                           scrollDirection: Axis.horizontal,
                           children: items,
@@ -442,7 +449,7 @@ class HomeScreen extends ConsumerWidget {
                       },
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
 
                   // Last Visited Place
                   if (history.isNotEmpty) ...[
@@ -479,6 +486,9 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(height: 2),
                   ],
 
+                  // ── Scheduled Intercity Trips Banner Card ───────────────
+                  const _ScheduledTripsBannerCard(),
+
                   // ── Refer & Earn Banner ───────────────────────────────
                   const _ReferEarnBanner(),
                   // ─────────────────────────────────────────────────────
@@ -504,7 +514,7 @@ class HomeScreen extends ConsumerWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10.0),
+        padding: const EdgeInsets.symmetric(vertical: 4.0),
         child: Row(
           children: [
             Container(
@@ -527,7 +537,7 @@ class HomeScreen extends ConsumerWidget {
                           title,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 15,
-                            fontWeight: FontWeight.w300,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                           maxLines: 1,
@@ -553,7 +563,7 @@ class HomeScreen extends ConsumerWidget {
                                 badgeLabel,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 10,
-                                  fontWeight: FontWeight.w400,
+                                  fontWeight: FontWeight.w500,
                                   color: badgeColor,
                                 ),
                               ),
@@ -735,7 +745,7 @@ class _PermissionOverlay extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.15),
+                  color: AppColors.primary.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, color: AppColors.primary, size: 40),
@@ -764,7 +774,7 @@ class _PermissionOverlay extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: onTap,
-                  icon: Icon(LucideIcons.mapPin, size: 18),
+                  icon: const Icon(LucideIcons.mapPin, size: 18),
                   label: Text(buttonLabel),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -781,6 +791,137 @@ class _PermissionOverlay extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduledTripsBannerCard extends ConsumerWidget {
+  const _ScheduledTripsBannerCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeProvider);
+    final isDark = themeMode == ThemeMode.dark ||
+        (themeMode == ThemeMode.system && AppColors.isDark);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6, bottom: 6),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: () => context.push('/scheduled-trips'),
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.border,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                // Icon pill
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    LucideIcons.calendarClock,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 12),
+
+                // Text Content
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Scheduled Intercity Trips',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: AppColors.success.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              'NEW',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.success,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Pre-planned routes • Delhi, Rishikesh & more',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+
+                // Arrow CTA Button
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Book',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(LucideIcons.arrowRight, size: 13, color: Colors.white),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -826,7 +967,7 @@ class _ReferEarnBanner extends ConsumerWidget {
         // TODO: Navigate to referral screen or show share sheet
       },
       child: Container(
-        margin: const EdgeInsets.only(left: 4, right: 4, top: 4, bottom: 0),
+        margin: const EdgeInsets.only(left: 4, right: 4, top: 2, bottom: 0),
         width: double.infinity,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
@@ -878,20 +1019,20 @@ class _ReferEarnBanner extends ConsumerWidget {
 
             // Content
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
                   // Gift icon container
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: iconBgColor,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       LucideIcons.gift,
                       color: iconColor,
-                      size: 26,
+                      size: 20,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -904,46 +1045,48 @@ class _ReferEarnBanner extends ConsumerWidget {
                         Text(
                           'Refer & Earn',
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
                             color: Colors.white,
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           'Invite friends & get rewards on rides',
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             color: subtitleColor,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF9B31E8).withValues(alpha: 0.3)
-                                : Colors.white.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFFC084FC).withValues(alpha: 0.4)
-                                  : Colors.white.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            'Coming Soon',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w300,
-                              color: Colors.white,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+
+                  // "Coming Soon" Button on the Right
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF9B31E8).withValues(alpha: 0.3)
+                          : Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFFC084FC).withValues(alpha: 0.4)
+                            : Colors.white.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      'Coming Soon',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ],

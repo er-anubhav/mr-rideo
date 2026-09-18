@@ -38,6 +38,7 @@ class OlaMapWidget extends StatefulWidget {
   final bool autoFitBounds;
   final bool lockMap;
   final bool showRoute;
+  final bool isSearchingRide;
   final double bearing;
   final double tilt;
   final List<List<double>>? routePoints;
@@ -63,6 +64,7 @@ class OlaMapWidget extends StatefulWidget {
     this.autoFitBounds = false,
     this.lockMap = false,
     this.showRoute = true,
+    this.isSearchingRide = false,
     this.showLocationButton = true,
     this.locationButtonBottom,
     this.locationButtonTop,
@@ -236,7 +238,17 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _styleLoaded = false;
+    final ctrl = _controller;
+    _controller = null;
+    _pickupSymbol = null;
+    _destSymbol = null;
+    _userSymbol = null;
+    _driverSymbol = null;
+    _routeLine = null;
+    try {
+      ctrl?.dispose();
+    } catch (_) {}
     super.dispose();
   }
 
@@ -246,6 +258,7 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   }
 
   void _onStyleLoaded() {
+    if (!mounted || _controller == null) return;
     setState(() => _styleLoaded = true);
     _syncMarkersAndRoute();
   }
@@ -253,14 +266,23 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
   // ── Sync state → map ─────────────────────────────────────────────────────────
   Future<void> _syncMarkersAndRoute() async {
     final ctrl = _controller;
-    if (ctrl == null) return;
+    if (ctrl == null || !mounted || !_styleLoaded) return;
 
-    await _ensureMarkerImages(ctrl);
-    await _syncPickupMarker(ctrl);
-    await _syncDestMarker(ctrl);
-    await _syncUserMarker(ctrl);
-    await _syncDriverMarker(ctrl);
-    await _syncRoute(ctrl);
+    try {
+      await _ensureMarkerImages(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncPickupMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncDestMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncUserMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncDriverMarker(ctrl);
+      if (!mounted || !_styleLoaded || _controller == null) return;
+      await _syncRoute(ctrl);
+    } catch (e) {
+      debugPrint('Map sync exception caught safely: $e');
+    }
   }
 
   Future<void> _ensureMarkerImages(MapLibreMapController ctrl) async {
@@ -455,14 +477,25 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'bottom',
       ));
     } else {
-      await ctrl.updateSymbol(_pickupSymbol!, SymbolOptions(geometry: pos));
+      try {
+        await ctrl.updateSymbol(_pickupSymbol!, SymbolOptions(geometry: pos));
+      } catch (_) {
+        _pickupSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_pickup_img',
+          iconSize: 1.5,
+          iconAnchor: 'bottom',
+        ));
+      }
     }
   }
 
   Future<void> _syncDestMarker(MapLibreMapController ctrl) async {
     if (!widget.showDestMarker) {
       if (_destSymbol != null) {
-        await ctrl.removeSymbol(_destSymbol!);
+        try {
+          await ctrl.removeSymbol(_destSymbol!);
+        } catch (_) {}
         _destSymbol = null;
       }
       return;
@@ -480,14 +513,25 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'bottom',
       ));
     } else {
-      await ctrl.updateSymbol(_destSymbol!, SymbolOptions(geometry: pos));
+      try {
+        await ctrl.updateSymbol(_destSymbol!, SymbolOptions(geometry: pos));
+      } catch (_) {
+        _destSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_dest_img',
+          iconSize: 1.5,
+          iconAnchor: 'bottom',
+        ));
+      }
     }
   }
 
   Future<void> _syncUserMarker(MapLibreMapController ctrl) async {
     if (!widget.showUserLocation) {
       if (_userSymbol != null) {
-        await ctrl.removeSymbol(_userSymbol!);
+        try {
+          await ctrl.removeSymbol(_userSymbol!);
+        } catch (_) {}
         _userSymbol = null;
       }
       return;
@@ -506,17 +550,28 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_userSymbol!, SymbolOptions(
-        geometry: pos,
-        iconImage: 'custom_user_img',
-      ));
+      try {
+        await ctrl.updateSymbol(_userSymbol!, SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_user_img',
+        ));
+      } catch (_) {
+        _userSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_user_img',
+          iconSize: 1.0,
+          iconAnchor: 'center',
+        ));
+      }
     }
   }
 
   Future<void> _syncDriverMarker(MapLibreMapController ctrl) async {
     if (!widget.showDriverMarker) {
       if (_driverSymbol != null) {
-        await ctrl.removeSymbol(_driverSymbol!);
+        try {
+          await ctrl.removeSymbol(_driverSymbol!);
+        } catch (_) {}
         _driverSymbol = null;
       }
       return;
@@ -535,10 +590,19 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
         iconAnchor: 'center',
       ));
     } else {
-      await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(
-        geometry: pos,
-        iconImage: 'custom_driver_img',
-      ));
+      try {
+        await ctrl.updateSymbol(_driverSymbol!, SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_driver_img',
+        ));
+      } catch (_) {
+        _driverSymbol = await ctrl.addSymbol(SymbolOptions(
+          geometry: pos,
+          iconImage: 'custom_driver_img',
+          iconSize: 1.0,
+          iconAnchor: 'center',
+        ));
+      }
     }
   }
 
@@ -703,6 +767,10 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
           logoViewMargins: const Point(-200, -200),
           attributionButtonMargins: const Point(-200, -200),
         ),
+        if (widget.isSearchingRide)
+          Positioned.fill(
+            child: RadarPulseOverlay(active: widget.isSearchingRide),
+          ),
         if (widget.showLocationButton)
           Positioned(
             right: 16,
@@ -741,4 +809,112 @@ class _OlaMapWidgetState extends State<OlaMapWidget> {
       ],
     );
   }
+}
+
+class RadarPulseOverlay extends StatefulWidget {
+  final bool active;
+  const RadarPulseOverlay({super.key, required this.active});
+
+  @override
+  State<RadarPulseOverlay> createState() => _RadarPulseOverlayState();
+}
+
+class _RadarPulseOverlayState extends State<RadarPulseOverlay>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    );
+    if (widget.active) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(RadarPulseOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.active && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active) return const SizedBox.shrink();
+
+    return IgnorePointer(
+      child: Center(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final progress1 = _controller.value;
+            final progress2 = (_controller.value + 0.5) % 1.0;
+
+            return CustomPaint(
+              size: const Size(280, 280),
+              painter: _RadarPulsePainter(
+                progress1: progress1,
+                progress2: progress2,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _RadarPulsePainter extends CustomPainter {
+  final double progress1;
+  final double progress2;
+
+  _RadarPulsePainter({required this.progress1, required this.progress2});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxRadius = size.width / 2;
+
+    // Ring 1
+    final radius1 = progress1 * maxRadius;
+    final opacity1 = (1.0 - progress1).clamp(0.0, 1.0);
+    final paint1 = Paint()
+      ..color = const Color(0xFF10B981).withValues(alpha: opacity1 * 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+
+    canvas.drawCircle(center, radius1, paint1);
+
+    final fillPaint1 = Paint()
+      ..color = const Color(0xFF10B981).withValues(alpha: opacity1 * 0.06)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius1, fillPaint1);
+
+    // Ring 2
+    final radius2 = progress2 * maxRadius;
+    final opacity2 = (1.0 - progress2).clamp(0.0, 1.0);
+    final paint2 = Paint()
+      ..color = const Color(0xFF10B981).withValues(alpha: opacity2 * 0.25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+
+    canvas.drawCircle(center, radius2, paint2);
+  }
+
+  @override
+  bool shouldRepaint(_RadarPulsePainter oldDelegate) =>
+      oldDelegate.progress1 != progress1 || oldDelegate.progress2 != progress2;
 }

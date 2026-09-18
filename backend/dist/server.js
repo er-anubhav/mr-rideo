@@ -46,6 +46,7 @@ const idempotency_1 = require("./shared/idempotency");
 const health_routes_1 = require("./modules/health_routes");
 const auth_1 = require("./modules/auth");
 const trip_1 = require("./modules/trip");
+const payment_1 = require("./modules/payment");
 const notification_1 = require("./modules/notification");
 const matching_1 = require("./modules/matching");
 const errors_1 = require("./shared/errors");
@@ -164,6 +165,9 @@ async function createServer() {
             redis: redis_1.redisClient,
             allowList: (req) => {
                 const url = req.url;
+                const ip = req.ip;
+                if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost')
+                    return true;
                 return url === '/health' || url === '/api/health' || url.startsWith('/health?') || url.startsWith('/api/health?');
             },
             max: (req) => {
@@ -171,15 +175,15 @@ async function createServer() {
                 if (url.startsWith('/api/admin/'))
                     return 1000;
                 if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp'))
-                    return 20;
+                    return 100;
                 // Support endpoints: rate limit per hour (enforced per minute window here)
                 if (url.startsWith('/api/support/ticket') && req.method === 'POST')
                     return 10;
                 if (url.startsWith('/api/support/upload'))
                     return 20;
-                // Trip acceptance: stricter limit to prevent abuse
+                // Trip acceptance: limit to prevent abuse while allowing multi-driver E2E testing
                 if (url.includes('/accept') && req.method === 'POST')
-                    return 3;
+                    return 300;
                 return 100;
             },
             timeWindow: '1 minute',
@@ -222,6 +226,28 @@ async function createServer() {
     });
     // Register deep health check routes (replaces inline /health handler)
     await server.register(health_routes_1.healthRoutes);
+    // Root and compliance page redirects for payment aggregator (Razorpay) audits
+    server.get('/', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/');
+    });
+    server.get('/terms', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/terms');
+    });
+    server.get('/privacy', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/privacy');
+    });
+    server.get('/refund-policy', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/refund-policy');
+    });
+    server.get('/cancellation-policy', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/refund-policy');
+    });
+    server.get('/contact', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/contact');
+    });
+    server.get('/pricing', async (req, reply) => {
+        return reply.redirect('https://admin-eta-lilac-74.vercel.app/pricing');
+    });
     // System endpoint to query active rider locations for simulation script
     server.get('/api/system/rider-locations', async (request, reply) => {
         const locations = [];
@@ -241,17 +267,22 @@ async function createServer() {
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/user_api')))).userApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/driver_api')))).driverApiRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/admin_ops_routes')))).adminOpsRoutes);
+    await server.register(payment_1.paymentRoutes);
     await server.register((await Promise.resolve().then(() => __importStar(require('./modules/support/support_routes')))).supportRoutes);
-    // Register Ride Tracking WebSocket handler
-    server.route({
-        method: 'GET',
-        url: '/ride-tracking',
-        preValidation: [auth_2.verifyJwtMiddleware],
-        handler: async (req, reply) => {
-            // Return 400 if client requests HTTP on WebSocket route
-            reply.code(400).send({ error: 'WebSocket connection expected' });
-        },
-        wsHandler: notification_1.handleWebSocketConnection,
-    });
+    // Register Ride Tracking WebSocket handler (supports both /ws and /ride-tracking)
+    const registerWsRoute = (url) => {
+        server.route({
+            method: 'GET',
+            url,
+            preValidation: [auth_2.verifyJwtMiddleware],
+            handler: async (req, reply) => {
+                // Return 400 if client requests HTTP on WebSocket route
+                reply.code(400).send({ error: 'WebSocket connection expected' });
+            },
+            wsHandler: notification_1.handleWebSocketConnection,
+        });
+    };
+    registerWsRoute('/ws');
+    registerWsRoute('/ride-tracking');
     return server;
 }

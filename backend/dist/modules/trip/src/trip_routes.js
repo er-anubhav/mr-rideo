@@ -124,6 +124,17 @@ async function tripRoutes(server) {
             if (!activeTrip) {
                 return reply.code(200).send({ status: 'success', trip: null });
             }
+            // Auto-expire stale REQUESTED trips older than 2 minutes
+            if (activeTrip.status === 'REQUESTED') {
+                const ageMs = Date.now() - new Date(activeTrip.createdAt).getTime();
+                if (ageMs > 2 * 60 * 1000) {
+                    await prisma_1.prisma.trip.update({
+                        where: { id: activeTrip.id },
+                        data: { status: 'CANCELLED' },
+                    }).catch(() => { });
+                    return reply.code(200).send({ status: 'success', trip: null });
+                }
+            }
             let driverData = null;
             let driverUser = null;
             let driverProfile = null;
@@ -151,6 +162,7 @@ async function tripRoutes(server) {
                 status: 'success',
                 trip: {
                     ...activeTrip,
+                    rideVersion: activeTrip.rideVersion ? activeTrip.rideVersion.toString() : '1',
                     riderOtp: computedOtp,
                     driverName,
                     driverPhone,
@@ -189,9 +201,35 @@ async function tripRoutes(server) {
             if (!trip) {
                 throw new errors_1.NotFoundError(`Trip not found for ID: ${id}`);
             }
+            let driverName = 'Captain';
+            let driverPhone = '';
+            let vehicleNumber = '';
+            let vehicleModel = '';
+            let driverLat = null;
+            let driverLng = null;
+            if (trip.driverId) {
+                const driverData = await redis_1.redisClient.hgetall(`driver:data:${trip.driverId}`);
+                const driverUser = await prisma_1.prisma.user.findUnique({ where: { id: trip.driverId } });
+                const driverProfile = await prisma_1.prisma.driverProfile.findUnique({ where: { driverId: trip.driverId } });
+                driverName = driverData?.name || driverUser?.name || 'Captain';
+                driverPhone = driverData?.phone || driverUser?.phone || '';
+                vehicleNumber = driverData?.vehicleNumber || '';
+                vehicleModel = driverData?.vehicleName || driverProfile?.vehicleModel || '';
+                driverLat = driverData?.lat ? parseFloat(driverData.lat) : null;
+                driverLng = driverData?.lng ? parseFloat(driverData.lng) : null;
+            }
             return reply.code(200).send({
                 status: 'success',
-                trip,
+                trip: {
+                    ...trip,
+                    rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                    driverName,
+                    driverPhone,
+                    vehicleNumber,
+                    vehicleModel,
+                    driverLat,
+                    driverLng,
+                },
             });
         }
         catch (err) {
@@ -201,7 +239,7 @@ async function tripRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/trips/:id/cancel', async (request, reply) => {
+    server.post('/api/trips/:id/cancel', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const user = request.user;
             const { id } = request.params;
@@ -210,11 +248,46 @@ async function tripRoutes(server) {
             if (trip.driverId) {
                 notification_1.PubSubService.publishToUser(trip.driverId, {
                     type: 'trip_cancelled',
-                    tripId: id,
+                    tripId: trip.id,
+                    rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                    timestamp: Date.now(),
                     reason: body.reason || 'Rider cancelled',
                 }).catch(e => logger_1.logger.error(e, 'Failed to notify driver of cancellation'));
             }
             return reply.code(200).send({ status: 'success', trip });
+        }
+        catch (err) {
+            if (err.statusCode)
+                return reply.code(err.statusCode).send(err.toRFC7807(request.url));
+            return reply.code(500).send({ error: err.message });
+        }
+    });
+    server.post('/api/user/active-trip/cancel', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
+        try {
+            const user = request.user;
+            if (!user || !user.userId) {
+                return reply.code(200).send({ status: 'success', message: 'No active user' });
+            }
+            const activeTrip = await prisma_1.prisma.trip.findFirst({
+                where: {
+                    riderId: user.userId,
+                    status: { in: ['REQUESTED', 'ASSIGNED', 'ARRIVED', 'IN_PROGRESS'] },
+                },
+                orderBy: { createdAt: 'desc' },
+            });
+            if (activeTrip) {
+                const body = request.body || {};
+                const trip = await trip_service_1.TripService.cancelTrip(activeTrip.id, body.reason || 'Rider cancelled active trip', user.userId);
+                if (trip.driverId) {
+                    notification_1.PubSubService.publishToUser(trip.driverId, {
+                        type: 'trip_cancelled',
+                        tripId: activeTrip.id,
+                        reason: body.reason || 'Rider cancelled active trip',
+                    }).catch(e => logger_1.logger.error(e, 'Failed to notify driver of cancellation'));
+                }
+                return reply.code(200).send({ status: 'success', trip });
+            }
+            return reply.code(200).send({ status: 'success', message: 'No active trip found to cancel' });
         }
         catch (err) {
             if (err.statusCode)
@@ -230,7 +303,96 @@ async function tripRoutes(server) {
         }
         return user;
     };
-    server.post('/api/trips/:id/accept', async (request, reply) => {
+    server.get('/api/driver/active-trip', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
+        try {
+            const driver = requireDriver(request);
+            if (!driver || !driver.userId) {
+                return reply.code(200).send({ status: 'success', trip: null });
+            }
+            // 1. Query active assigned trip for driver (ASSIGNED, ARRIVED, IN_PROGRESS)
+            const activeTrip = await prisma_1.prisma.trip.findFirst({
+                where: {
+                    driverId: driver.userId,
+                    status: { in: ['ASSIGNED', 'ARRIVED', 'IN_PROGRESS'] },
+                },
+                orderBy: { updatedAt: 'desc' },
+            });
+            if (!activeTrip) {
+                // 2. Fallback: Check if there is an active dispatch offer for this driver
+                const activeOffer = await prisma_1.prisma.dispatchOffer.findFirst({
+                    where: {
+                        driverId: driver.userId,
+                        status: 'OFFERED',
+                        expiresAt: { gt: new Date() },
+                    },
+                    orderBy: { createdAt: 'desc' },
+                    include: { trip: true },
+                });
+                if (activeOffer && activeOffer.trip && activeOffer.trip.status === 'REQUESTED') {
+                    const trip = activeOffer.trip;
+                    const riderUser = await prisma_1.prisma.user.findUnique({ where: { id: trip.riderId } });
+                    return reply.code(200).send({
+                        status: 'success',
+                        offer: {
+                            offerId: activeOffer.id,
+                            expiresAt: activeOffer.expiresAt.toISOString(),
+                        },
+                        trip: {
+                            ...trip,
+                            rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                            riderName: riderUser?.name || 'Passenger',
+                            riderPhone: riderUser?.phone || '',
+                            pickupAddress: trip.pickupAddress || 'Pickup Location',
+                            dropoffAddress: trip.dropoffAddress || 'Dropoff Location',
+                            pickupLat: Number(trip.pickupLat),
+                            pickupLng: Number(trip.pickupLng),
+                            dropoffLat: Number(trip.dropoffLat),
+                            dropoffLng: Number(trip.dropoffLng),
+                            price: Number(trip.estimatedFare || 0),
+                            otp: trip.riderOtp,
+                        },
+                    });
+                }
+                return reply.code(200).send({ status: 'success', trip: null });
+            }
+            const riderUser = await prisma_1.prisma.user.findUnique({ where: { id: activeTrip.riderId } });
+            let computedOtp = activeTrip.riderOtp;
+            if (riderUser && riderUser.phone) {
+                const digits = riderUser.phone.replace(/\D/g, '');
+                if (digits.length >= 4) {
+                    computedOtp = digits.slice(-4);
+                }
+            }
+            return reply.code(200).send({
+                status: 'success',
+                trip: {
+                    ...activeTrip,
+                    rideVersion: activeTrip.rideVersion ? activeTrip.rideVersion.toString() : '1',
+                    riderName: riderUser?.name || 'Passenger',
+                    riderPhone: riderUser?.phone || '',
+                    pickupAddress: activeTrip.pickupAddress || 'Pickup Location',
+                    dropoffAddress: activeTrip.dropoffAddress || 'Dropoff Location',
+                    pickupLat: Number(activeTrip.pickupLat),
+                    pickupLng: Number(activeTrip.pickupLng),
+                    dropoffLat: Number(activeTrip.dropoffLat),
+                    dropoffLng: Number(activeTrip.dropoffLng),
+                    price: Number(activeTrip.estimatedFare || 0),
+                    riderOtp: computedOtp,
+                    otp: computedOtp,
+                },
+                rider: riderUser ? {
+                    id: riderUser.id,
+                    name: riderUser.name || 'Passenger',
+                    phone: riderUser.phone || '',
+                } : null,
+            });
+        }
+        catch (err) {
+            logger_1.logger.error(err, 'Error fetching active trip for driver');
+            return reply.code(500).send({ error: err.message });
+        }
+    });
+    server.post('/api/trips/:id/accept', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const driver = requireDriver(request);
             const { id } = request.params;
@@ -259,6 +421,9 @@ async function tripRoutes(server) {
                 }
                 await notification_1.PubSubService.publishToUser(trip.riderId, {
                     type: 'driver_matched',
+                    tripId: trip.id,
+                    rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                    timestamp: Date.now(),
                     driverName: driverData?.name || 'Samvar',
                     driverPhone: driverData?.phone || '',
                     driverPhoto: driverData?.photo || driverData?.avatarUrl,
@@ -282,7 +447,7 @@ async function tripRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/trips/:id/reject', async (request, reply) => {
+    server.post('/api/trips/:id/reject', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const driver = requireDriver(request);
             const { id } = request.params;
@@ -295,7 +460,7 @@ async function tripRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/trips/:id/arrive', async (request, reply) => {
+    server.post('/api/trips/:id/arrive', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const driver = requireDriver(request);
             const { id } = request.params;
@@ -303,6 +468,9 @@ async function tripRoutes(server) {
             // Notify rider: driver has arrived
             notification_1.PubSubService.publishToUser(trip.riderId, {
                 type: 'driver_arrived',
+                tripId: trip.id,
+                rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                timestamp: Date.now(),
             }).catch(e => logger_1.logger.error(e, 'Failed to notify rider of driver arrival'));
             return reply.code(200).send({ status: 'success', trip });
         }
@@ -315,7 +483,7 @@ async function tripRoutes(server) {
     const startTripSchema = zod_1.z.object({
         otp: zod_1.z.string().length(4),
     });
-    server.post('/api/trips/:id/start', async (request, reply) => {
+    server.post('/api/trips/:id/start', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const driver = requireDriver(request);
             const { id } = request.params;
@@ -327,6 +495,9 @@ async function tripRoutes(server) {
             // Notify rider: trip has started
             notification_1.PubSubService.publishToUser(trip.riderId, {
                 type: 'ride_started',
+                tripId: trip.id,
+                rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                timestamp: Date.now(),
             }).catch(e => logger_1.logger.error(e, 'Failed to notify rider of trip start'));
             return reply.code(200).send({ status: 'success', trip });
         }
@@ -336,7 +507,7 @@ async function tripRoutes(server) {
             return reply.code(500).send({ error: err.message });
         }
     });
-    server.post('/api/trips/:id/complete', async (request, reply) => {
+    server.post('/api/trips/:id/complete', { preValidation: [auth_1.verifyJwtMiddleware] }, async (request, reply) => {
         try {
             const driver = requireDriver(request);
             const { id } = request.params;
@@ -344,6 +515,9 @@ async function tripRoutes(server) {
             // Notify rider: trip completed
             notification_1.PubSubService.publishToUser(trip.riderId, {
                 type: 'ride_completed',
+                tripId: trip.id,
+                rideVersion: trip.rideVersion ? trip.rideVersion.toString() : '1',
+                timestamp: Date.now(),
                 finalFare: trip.price,
             }).catch(e => logger_1.logger.error(e, 'Failed to notify rider of trip completion'));
             return reply.code(200).send({ status: 'success', trip });

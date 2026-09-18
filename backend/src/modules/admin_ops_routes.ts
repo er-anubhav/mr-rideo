@@ -1277,16 +1277,24 @@ async function safeDeleteUsers(userIds: string[]) {
       if (imageUrl) extraData.imageUrl = imageUrl;
 
       // Dispatch FCM Push in parallel across targeted users
-      await Promise.all(
+      const results = await Promise.all(
         targetUserIds.map((targetId) =>
           FcmService.sendPushNotification(targetId, title, body, extraData)
         )
       );
 
+      const totalDelivered = results.reduce((acc, r) => acc + (r.sentCount || 0), 0);
+      const skipped = results.filter((r) => !r.success || r.sentCount === 0);
+      const uniqueReasons = Array.from(new Set(skipped.map((r) => r.reason).filter(Boolean)));
+
       return reply.send({
         success: true,
-        message: `⚡ FCM Mobile Push Notification dispatched to ${targetUserIds.length} target user(s)!`,
+        message: totalDelivered > 0
+          ? `FCM Mobile Push Notification delivered to ${totalDelivered} device(s)!`
+          : `FCM Push processed for ${targetUserIds.length} user(s), but 0 push messages were delivered to Google FCM servers.`,
         dispatchedCount: targetUserIds.length,
+        deliveredCount: totalDelivered,
+        warning: uniqueReasons.length > 0 ? uniqueReasons.join(' | ') : undefined,
       });
     } catch (err: any) {
       logger.error(err, 'Error in POST /api/admin/fcm/send');

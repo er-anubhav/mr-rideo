@@ -396,7 +396,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                             ),
                             onPressed: () => _showNewTicketModal(context, isUnapproved),
                             icon: const Icon(LucideIcons.plus, color: Colors.white, size: 14),
-                            label: Text('Create Ticket', style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w400)),
+                            label: Text('Create Ticket', style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500)),
                           ),
                         ],
                       ),
@@ -422,7 +422,7 @@ class _DriverSupportScreenState extends ConsumerState<DriverSupportScreen> with 
                                   child: Text(
                                     ticket.subject,
                                     style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.w400,
+                                      fontWeight: FontWeight.w500,
                                       fontSize: 14.5,
                                       color: AppColors.textPrimary,
                                     ),
@@ -541,7 +541,7 @@ class _DriverTicketChatScreenState extends ConsumerState<DriverTicketChatScreen>
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             height: 1.2,
             color: Colors.black87,
           ),

@@ -335,7 +335,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                                   : 'Move map to set Drop-off',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w300,
+                                fontWeight: FontWeight.w500,
                                 color: AppColors.textPrimary,
                               ),
                             ),
@@ -412,7 +412,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                                         _resolvedAddress,
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 14,
-                                          fontWeight: FontWeight.w300,
+                                          fontWeight: FontWeight.w500,
                                           color: AppColors.textPrimary,
                                         ),
                                         maxLines: 2,
@@ -438,7 +438,7 @@ class _MapPinPickerScreenState extends ConsumerState<MapPinPickerScreen> {
                               child: Text(
                                 'Confirm Location',
                                 style: GoogleFonts.plusJakartaSans(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w500,
                                   fontSize: 14,
                                 ),
                               ),

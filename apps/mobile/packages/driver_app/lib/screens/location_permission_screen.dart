@@ -173,7 +173,7 @@ class _LocationPermissionScreenState extends State<LocationPermissionScreen>
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 26,
-                  fontWeight: FontWeight.w400,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textPrimary,
                   letterSpacing: -0.5,
                 ),
@@ -248,7 +248,7 @@ class _LocationPermissionScreenState extends State<LocationPermissionScreen>
                               : "Allow Location Access",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 16,
-                            fontWeight: FontWeight.w400,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                 ),
@@ -282,7 +282,7 @@ class _LocationPermissionScreenState extends State<LocationPermissionScreen>
                 title,
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
-                  fontWeight: FontWeight.w400,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textPrimary,
                 ),
               ),

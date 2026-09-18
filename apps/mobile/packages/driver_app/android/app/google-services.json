@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "13082053906",
-    "project_id": "docuhealth-prod-app",
-    "storage_bucket": "docuhealth-prod-app.firebasestorage.app"
+    "project_number": "534952077819",
+    "project_id": "mr-rideo-pilot",
+    "storage_bucket": "mr-rideo-pilot.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:13082053906:android:9f3214a8db3312712a37cb",
+        "mobilesdk_app_id": "1:534952077819:android:d2b7fff74e29b5c5f2c35e",
         "android_client_info": {
           "package_name": "com.mrrideo.driver.driver_app"
         }
@@ -15,45 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyD4vZGgHUa4s9m7gWvHRpGeLcs6lXsgm8c"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:13082053906:android:b7afa88893d927a02a37cb",
-        "android_client_info": {
-          "package_name": "com.arun.docuhealth"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyD4vZGgHUa4s9m7gWvHRpGeLcs6lXsgm8c"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:13082053906:android:9f3214a8db3312712a37cb",
-        "android_client_info": {
-          "package_name": "com.mrrideo.app"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyD4vZGgHUa4s9m7gWvHRpGeLcs6lXsgm8c"
+          "current_key": "AIzaSyCWIU3-6jrcIlkduyA8oB5Kll4pfNyH1U4"
         }
       ],
       "services": {

@@ -23,6 +23,22 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class CommandContext {
+  final String commandId;
+  final String idempotencyKey;
+  final DateTime createdAt;
+  int retryCount;
+
+  CommandContext({
+    String? commandId,
+    String? idempotencyKey,
+    DateTime? createdAt,
+    this.retryCount = 0,
+  })  : commandId = commandId ?? 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+        idempotencyKey = idempotencyKey ?? 'idemp_${DateTime.now().millisecondsSinceEpoch}_${(1000 + (DateTime.now().microsecondsSinceEpoch % 9000))}',
+        createdAt = createdAt ?? DateTime.now();
+}
+
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
@@ -41,7 +57,7 @@ class ApiClient {
       return envApiUrl;
     }
     // Production Server IP
-    return 'http://222.167.207.239.nip.io/api';
+    return 'https://222.167.207.239.nip.io/api';
   }
 
   Future<String?> getToken() async {
@@ -114,14 +130,21 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, String>> _getHeaders() async {
+  Future<Map<String, String>> _getHeaders({CommandContext? commandContext}) async {
     final token = await getToken();
-    final headers = {
+    final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
     if (token != null) {
       headers['Authorization'] = 'Bearer $token';
+    }
+    if (commandContext != null) {
+      headers['Idempotency-Key'] = commandContext.idempotencyKey;
+      headers['X-Command-ID'] = commandContext.commandId;
+      headers['X-Trace-ID'] = commandContext.commandId;
+    } else {
+      headers['X-Trace-ID'] = 'trc_${DateTime.now().millisecondsSinceEpoch}_${(1000 + (DateTime.now().microsecondsSinceEpoch % 9000))}';
     }
     return headers;
   }
@@ -140,9 +163,9 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
+  Future<dynamic> post(String endpoint, Map<String, dynamic> body, {CommandContext? commandContext}) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders();
+    final headers = await _getHeaders(commandContext: commandContext);
 
     try {
       final response = await http.post(
@@ -158,9 +181,9 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> delete(String endpoint) async {
+  Future<dynamic> delete(String endpoint, {CommandContext? commandContext}) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders();
+    final headers = await _getHeaders(commandContext: commandContext);
 
     try {
       final response = await http.delete(uri, headers: headers);
@@ -172,9 +195,9 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
+  Future<dynamic> put(String endpoint, Map<String, dynamic> body, {CommandContext? commandContext}) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = await _getHeaders();
+    final headers = await _getHeaders(commandContext: commandContext);
 
     try {
       final response = await http.put(

@@ -6,12 +6,14 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared/shared.dart';
 
 import '../providers/theme_provider.dart';
+import '../providers/notification_provider.dart';
 import '../screens/onboarding_screens.dart';
 import '../screens/home_screen.dart';
 import '../screens/navigation_screen.dart';
 import '../screens/trip_active_screen.dart';
 import '../screens/trip_end_screen.dart';
 import '../screens/earnings_screen.dart';
+import '../screens/notifications_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/location_permission_screen.dart';
@@ -59,19 +61,38 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
     super.dispose();
   }
 
-  void _onTabTap(int index, int selectedIndex) async {
-    final isValid = await ApiClient().checkUserStatus();
-    if (!isValid) {
-      if (mounted) context.go('/auth/phone');
-      return;
-    }
+  void _onTabTap(int index, int selectedIndex) {
     widget.navigationShell.goBranch(index, initialLocation: index == selectedIndex);
+    ApiClient().checkUserStatus().then((isValid) {
+      if (!isValid && mounted) {
+        context.go('/auth/phone');
+      }
+    });
+  }
+
+  int _getVisualIndex(int branchIndex) {
+    switch (branchIndex) {
+      case 0:
+        return 2; // Duty (/home) -> Center (Position 2)
+      case 1:
+        return 0; // Earnings (/earnings) -> Position 0
+      case 2:
+        return 1; // Alerts (/notifications) -> Position 1
+      case 3:
+        return 3; // Profile (/profile) -> Position 3
+      case 4:
+        return 4; // Settings (/settings) -> Position 4
+      default:
+        return 2;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     ref.watch(themeProvider);
-    final selectedIndex = widget.navigationShell.currentIndex;
+    final unreadCount = ref.watch(unreadNotificationCountProvider);
+    final branchIndex = widget.navigationShell.currentIndex;
+    final visualIndex = _getVisualIndex(branchIndex);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -89,9 +110,9 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              const numTabs = 4;
+              const numTabs = 5;
               final tabWidth = constraints.maxWidth / numTabs;
-              final indicatorLeft = selectedIndex * tabWidth;
+              final indicatorLeft = visualIndex * tabWidth;
 
               return Stack(
                 children: [
@@ -130,41 +151,56 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
                   // Tab Items Layer
                   Row(
                     children: [
-                      _buildNavItem(
-                        context,
-                        ref,
-                        index: 0,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.car,
-                        label: "Duty",
-                        onTap: () => _onTabTap(0, selectedIndex),
-                      ),
+                      // Pos 0: Earnings (Branch 1)
                       _buildNavItem(
                         context,
                         ref,
                         index: 1,
-                        selectedIndex: selectedIndex,
+                        selectedIndex: branchIndex,
                         icon: LucideIcons.indianRupee,
                         label: "Earnings",
-                        onTap: () => _onTabTap(1, selectedIndex),
+                        onTap: () => _onTabTap(1, branchIndex),
                       ),
+                      // Pos 1: Alerts (Branch 2)
                       _buildNavItem(
                         context,
                         ref,
                         index: 2,
-                        selectedIndex: selectedIndex,
-                        icon: LucideIcons.user,
-                        label: "Profile",
-                        onTap: () => _onTabTap(2, selectedIndex),
+                        selectedIndex: branchIndex,
+                        icon: LucideIcons.bell,
+                        label: "Alerts",
+                        badgeCount: unreadCount,
+                        onTap: () => _onTabTap(2, branchIndex),
                       ),
+                      // Pos 2: Duty (Branch 0 - Center)
+                      _buildNavItem(
+                        context,
+                        ref,
+                        index: 0,
+                        selectedIndex: branchIndex,
+                        icon: LucideIcons.navigation2,
+                        label: "",
+                        onTap: () => _onTabTap(0, branchIndex),
+                      ),
+                      // Pos 3: Profile (Branch 3)
                       _buildNavItem(
                         context,
                         ref,
                         index: 3,
-                        selectedIndex: selectedIndex,
+                        selectedIndex: branchIndex,
+                        icon: LucideIcons.user,
+                        label: "Profile",
+                        onTap: () => _onTabTap(3, branchIndex),
+                      ),
+                      // Pos 4: Settings (Branch 4)
+                      _buildNavItem(
+                        context,
+                        ref,
+                        index: 4,
+                        selectedIndex: branchIndex,
                         icon: LucideIcons.settings,
                         label: "Settings",
-                        onTap: () => _onTabTap(3, selectedIndex),
+                        onTap: () => _onTabTap(4, branchIndex),
                       ),
                     ],
                   ),
@@ -185,6 +221,7 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    int badgeCount = 0,
   }) {
     final isSelected = index == selectedIndex;
     final themeMode = ref.watch(themeProvider);
@@ -207,25 +244,50 @@ class _DriverShellScaffoldState extends ConsumerState<DriverShellScaffold> {
                 scale: isSelected ? 1.12 : 1.0,
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.fastOutSlowIn,
-                child: Icon(
-                  icon,
-                  color: isSelected ? activeColor : AppColors.textMuted,
-                  size: 20,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      icon,
+                      color: isSelected ? activeColor : AppColors.textMuted,
+                      size: label.isEmpty ? 26 : 20,
+                    ),
+                    if (badgeCount > 0)
+                      Positioned(
+                        top: -4,
+                        right: -6,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFEF4444),
+                            shape: BoxShape.circle,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 10,
+                            minHeight: 10,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 250),
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.w300 : FontWeight.w400,
-                  color: isSelected ? activeColor : AppColors.textMuted,
+              if (label.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 250),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w400,
+                    color: isSelected ? activeColor : AppColors.textMuted,
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                ),
-              ),
+              ],
             ],
           ),
         ),
@@ -322,6 +384,14 @@ final GoRouter appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: '/notifications',
+              builder: (context, state) => const NotificationsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: '/profile',
               builder: (context, state) => const ProfileScreen(),
             ),
@@ -339,3 +409,4 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+

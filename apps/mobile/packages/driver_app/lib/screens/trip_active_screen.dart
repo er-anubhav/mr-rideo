@@ -387,7 +387,7 @@ class _TripActiveScreenState extends ConsumerState<TripActiveScreen> {
                     "Start Trip OTP",
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 20,
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
                   ),
@@ -415,7 +415,7 @@ class _TripActiveScreenState extends ConsumerState<TripActiveScreen> {
                           textAlign: TextAlign.center,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 20,
-                            fontWeight: FontWeight.w400,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                           inputFormatters: [

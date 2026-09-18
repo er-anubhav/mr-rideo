@@ -102,7 +102,7 @@ export class MatchingService {
           const isOnCooldown = cooldownResult ? cooldownResult[1] === 1 : false;
 
           const lastSeen = parseInt(driver.lastSeen || '0', 10);
-          const isGpsFresh = now - lastSeen <= 60000; // 60s freshness window
+          const isGpsFresh = now - lastSeen <= 180000; // 3-min freshness window
 
           if (
             (driver.status === 'ONLINE' || driver.status === 'IDLE') &&

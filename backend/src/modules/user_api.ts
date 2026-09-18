@@ -528,10 +528,10 @@ export async function userApiRoutes(server: FastifyInstance) {
       const standardKeys = ['BIKE', 'AUTO', 'CAB', 'CAB_XL'];
       const tiers = standardKeys.map(key => categoryMap.get(key) || {
         vehicleType: key,
-        baseFare: key === 'BIKE' ? 5 : key === 'AUTO' ? 5 : key === 'CAB' ? 60 : 100,
-        perKmRate: key === 'BIKE' ? 2 : key === 'AUTO' ? 2 : key === 'CAB' ? 15 : 22,
-        perMinuteRate: key === 'BIKE' ? 1.5 : key === 'AUTO' ? 2.0 : key === 'CAB' ? 2.5 : 4.0,
-        minimumFare: key === 'BIKE' ? 10 : key === 'AUTO' ? 10 : key === 'CAB' ? 80 : 120,
+        baseFare: key === 'BIKE' ? 20 : key === 'AUTO' ? 30 : key === 'CAB' ? 60 : 90,
+        perKmRate: key === 'BIKE' ? 8 : key === 'AUTO' ? 10 : key === 'CAB' ? 14 : 18,
+        perMinuteRate: key === 'BIKE' ? 1.0 : key === 'AUTO' ? 1.5 : key === 'CAB' ? 2.0 : 3.0,
+        minimumFare: key === 'BIKE' ? 30 : key === 'AUTO' ? 40 : key === 'CAB' ? 80 : 120,
       });
 
       return reply.code(200).send({ status: 'success', cityId: targetCity, tiers });

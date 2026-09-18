@@ -239,6 +239,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
           "Plan Your Route",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
@@ -276,7 +277,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                             controller: _pickupController,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
-                              fontWeight: FontWeight.w400,
+                              fontWeight: FontWeight.w500,
                             ),
                             decoration: InputDecoration(
                               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -301,7 +302,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                             autofocus: true,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 14,
-                              fontWeight: FontWeight.w400,
+                              fontWeight: FontWeight.w500,
                             ),
                             onChanged: _onSearchChanged,
                             onSubmitted: (value) {
@@ -373,7 +374,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 14,
                                       color: AppColors.textPrimary,
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   subtitle: Text(
@@ -465,7 +466,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.w300,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -523,6 +524,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                           item.address.split(',')[0],
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -609,7 +611,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                   'How do you want to pin?',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -779,7 +781,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
                             p.title.isNotEmpty ? p.title : p.description,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
-                              fontWeight: FontWeight.w300,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.textPrimary,
                             ),
                           ),
@@ -859,6 +861,7 @@ class _DestinationPickerScreenState extends ConsumerState<DestinationPickerScree
         prediction.title.isNotEmpty ? prediction.title : prediction.description,
         style: GoogleFonts.plusJakartaSans(
           fontSize: 14,
+          fontWeight: FontWeight.w500,
           color: AppColors.textPrimary,
         ),
       ),
@@ -921,7 +924,7 @@ class _MapOptionTile extends StatelessWidget {
                     title,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
                     ),
                   ),

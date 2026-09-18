@@ -39,7 +39,7 @@ class SettingsScreen extends ConsumerWidget {
               "Payout UPI ID",
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 18,
-                fontWeight: FontWeight.w400,
+                fontWeight: FontWeight.w500,
                 color: AppColors.textPrimary,
               ),
             ),
@@ -91,7 +91,7 @@ class SettingsScreen extends ConsumerWidget {
                 child: Text(
                   "Save UPI ID",
                   style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w500,
                     color: Colors.white,
                   ),
                 ),
@@ -111,7 +111,7 @@ class SettingsScreen extends ConsumerWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           "Log Out",
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w400),
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w500),
         ),
         content: Text(
           "Are you sure you want to log out of your driver account?",
@@ -333,33 +333,33 @@ class SettingsScreen extends ConsumerWidget {
           "Settings",
           style: GoogleFonts.plusJakartaSans(
             fontSize: 18,
-            fontWeight: FontWeight.w400,
+            fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Driver Overview Card
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 26,
+                      radius: 22,
                       backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                      child: Icon(LucideIcons.user, color: AppColors.primary, size: 28),
+                      child: Icon(LucideIcons.user, color: AppColors.primary, size: 22),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,8 +367,8 @@ class SettingsScreen extends ConsumerWidget {
                           Text(
                             state.driverName ?? "Driver Partner",
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w400,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.textPrimary,
                             ),
                           ),
@@ -376,7 +376,7 @@ class SettingsScreen extends ConsumerWidget {
                           Text(
                             "${state.vehicleMake ?? 'Vehicle'} ${state.vehicleModel ?? ''} • ${state.vehicleNumber ?? 'No Plate'}",
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -384,16 +384,16 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: AppColors.success.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         "ONLINE",
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.success,
                         ),
                       ),
@@ -401,19 +401,19 @@ class SettingsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
 
               // Section 1: Preferences & Theme
               Text(
                 "Preferences",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textMuted,
                   letterSpacing: 0.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               _buildSettingTile(
                 icon: isDark ? LucideIcons.moon : LucideIcons.sun,
                 title: "Dark Mode",
@@ -433,19 +433,19 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => _showUpiBottomSheet(context, ref),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
 
               // Section 2: Permissions & Safety
               Text(
                 "Permissions & Safety",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textMuted,
                   letterSpacing: 0.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               _buildSettingTile(
                 icon: LucideIcons.mapPin,
                 title: "Location Permissions",
@@ -453,19 +453,19 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => Geolocator.openAppSettings(),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
 
               // Section 3: App Info & Support
               Text(
                 "Support",
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.textMuted,
                   letterSpacing: 0.5,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               _buildSettingTile(
                 icon: LucideIcons.helpCircle,
                 title: "Driver Support & Help Center",
@@ -481,17 +481,31 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => _showLogoutDialog(context, ref),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
               Center(
-                child: Text(
-                  "Mr. Rideo Driver v1.0.0",
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
+                child: Column(
+                  children: [
+                    Text(
+                      "Mr. Rideo Driver v1.9",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Door to Destination Technologies Pvt Ltd",
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -509,39 +523,42 @@ class SettingsScreen extends ConsumerWidget {
     VoidCallback? onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
       child: ListTile(
         onTap: onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         leading: Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: (iconColor ?? AppColors.primary).withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, color: iconColor ?? AppColors.primary, size: 20),
+          child: Icon(icon, color: iconColor ?? AppColors.primary, size: 16),
         ),
         title: Text(
           title,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
             color: titleColor ?? AppColors.textPrimary,
           ),
         ),
         subtitle: Text(
           subtitle,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 12,
+            fontSize: 11,
             color: AppColors.textSecondary,
           ),
         ),
-        trailing: trailing ?? (onTap != null ? Icon(LucideIcons.chevronRight, size: 18, color: AppColors.textMuted) : null),
+        trailing: trailing ?? (onTap != null ? Icon(LucideIcons.chevronRight, size: 16, color: AppColors.textMuted) : null),
       ),
     );
   }

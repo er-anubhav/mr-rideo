@@ -40,30 +40,53 @@ const basePino = (0, pino_1.default)({
         }
         : undefined,
 });
+const trace_context_1 = require("./trace_context");
+function enrichWithTrace(objOrMsg) {
+    const trace = (0, trace_context_1.getTraceContext)();
+    if (!trace)
+        return objOrMsg;
+    const traceMeta = {
+        trace_id: trace.traceId,
+        command_id: trace.commandId || undefined,
+        trip_id: trace.tripId || undefined,
+    };
+    if (typeof objOrMsg === 'string') {
+        return { ...traceMeta, msg: objOrMsg };
+    }
+    else if (typeof objOrMsg === 'object' && objOrMsg !== null) {
+        return { ...traceMeta, ...objOrMsg };
+    }
+    return objOrMsg;
+}
 exports.logger = {
     info: (objOrMsg, msg) => {
+        const enriched = enrichWithTrace(objOrMsg);
         const text = typeof objOrMsg === 'string' ? objOrMsg : (msg ? `${msg} ${JSON.stringify(objOrMsg)}` : JSON.stringify(objOrMsg));
         addLogEntry('INFO', text);
-        basePino.info(objOrMsg, msg);
+        basePino.info(enriched, msg);
     },
     error: (objOrMsg, msg) => {
+        const enriched = enrichWithTrace(objOrMsg);
         const text = typeof objOrMsg === 'string' ? objOrMsg : (msg ? `${msg} ${JSON.stringify(objOrMsg)}` : JSON.stringify(objOrMsg));
         addLogEntry('ERROR', text);
-        basePino.error(objOrMsg, msg);
+        basePino.error(enriched, msg);
     },
     warn: (objOrMsg, msg) => {
+        const enriched = enrichWithTrace(objOrMsg);
         const text = typeof objOrMsg === 'string' ? objOrMsg : (msg ? `${msg} ${JSON.stringify(objOrMsg)}` : JSON.stringify(objOrMsg));
         addLogEntry('WARN', text);
-        basePino.warn(objOrMsg, msg);
+        basePino.warn(enriched, msg);
     },
     debug: (objOrMsg, msg) => {
+        const enriched = enrichWithTrace(objOrMsg);
         const text = typeof objOrMsg === 'string' ? objOrMsg : (msg ? `${msg} ${JSON.stringify(objOrMsg)}` : JSON.stringify(objOrMsg));
         addLogEntry('DEBUG', text);
-        basePino.debug(objOrMsg, msg);
+        basePino.debug(enriched, msg);
     },
     fatal: (objOrMsg, msg) => {
+        const enriched = enrichWithTrace(objOrMsg);
         const text = typeof objOrMsg === 'string' ? objOrMsg : (msg ? `${msg} ${JSON.stringify(objOrMsg)}` : JSON.stringify(objOrMsg));
         addLogEntry('ERROR', text);
-        basePino.fatal(objOrMsg, msg);
+        basePino.fatal(enriched, msg);
     },
 };

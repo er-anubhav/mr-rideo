@@ -12,6 +12,9 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_BUCKET_NAME: z.ZodOptional<z.ZodString>;
     CLOUDFLARE_R2_PUBLIC_URL: z.ZodOptional<z.ZodString>;
     OLA_MAPS_API_KEY: z.ZodOptional<z.ZodString>;
+    RAZORPAY_KEY_ID: z.ZodOptional<z.ZodString>;
+    RAZORPAY_KEY_SECRET: z.ZodOptional<z.ZodString>;
+    RAZORPAY_WEBHOOK_SECRET: z.ZodOptional<z.ZodString>;
     ENABLE_RATE_LIMIT: z.ZodEffects<z.ZodDefault<z.ZodBoolean>, boolean, unknown>;
     DEFAULT_CITY_ID: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     ENABLE_DEFAULT_CITY: z.ZodEffects<z.ZodDefault<z.ZodBoolean>, boolean, unknown>;
@@ -44,6 +47,9 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
     CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
+    RAZORPAY_KEY_ID?: string | undefined;
+    RAZORPAY_KEY_SECRET?: string | undefined;
+    RAZORPAY_WEBHOOK_SECRET?: string | undefined;
     FIREBASE_PROJECT_ID?: string | undefined;
     FIREBASE_CLIENT_EMAIL?: string | undefined;
     FIREBASE_PRIVATE_KEY?: string | undefined;
@@ -60,6 +66,9 @@ declare const configSchema: z.ZodObject<{
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
     CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
+    RAZORPAY_KEY_ID?: string | undefined;
+    RAZORPAY_KEY_SECRET?: string | undefined;
+    RAZORPAY_WEBHOOK_SECRET?: string | undefined;
     ENABLE_RATE_LIMIT?: unknown;
     DEFAULT_CITY_ID?: string | undefined;
     ENABLE_DEFAULT_CITY?: unknown;
@@ -93,6 +102,9 @@ export declare const config: {
     CLOUDFLARE_R2_BUCKET_NAME?: string | undefined;
     CLOUDFLARE_R2_PUBLIC_URL?: string | undefined;
     OLA_MAPS_API_KEY?: string | undefined;
+    RAZORPAY_KEY_ID?: string | undefined;
+    RAZORPAY_KEY_SECRET?: string | undefined;
+    RAZORPAY_WEBHOOK_SECRET?: string | undefined;
     FIREBASE_PROJECT_ID?: string | undefined;
     FIREBASE_CLIENT_EMAIL?: string | undefined;
     FIREBASE_PRIVATE_KEY?: string | undefined;

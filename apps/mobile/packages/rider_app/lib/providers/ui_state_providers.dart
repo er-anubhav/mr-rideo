@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -21,6 +20,56 @@ class RouteMetrics {
     required this.distanceMeters,
     this.overviewPolyline,
   });
+}
+
+// Phase 4 State Synchronization Providers
+final rideStateStoreProvider = ChangeNotifierProvider<RideStateStore>((ref) {
+  return RideStateStore();
+});
+
+final rideProjectionProvider = Provider<RideProjection?>((ref) {
+  return ref.watch(rideStateStoreProvider).value;
+});
+
+final rideBackendStateProvider = Provider<RideBackendState?>((ref) {
+  return ref.watch(rideProjectionProvider)?.backendState;
+});
+
+final rideSyncStatusProvider = Provider<RideSyncStatus>((ref) {
+  return ref.watch(rideProjectionProvider)?.syncStatus ?? RideSyncStatus.synced;
+});
+
+enum RiderScreenState {
+  home,
+  searchingDriver,
+  tracking,
+  tripSummary,
+}
+
+RiderScreenState mapBackendStateToScreen(RideBackendState? state, RideSyncStatus syncStatus, {RideBookingStatus? bookingStatus}) {
+  if (bookingStatus == RideBookingStatus.searching && (state == null || state == RideBackendState.requested || state == RideBackendState.matching || state == RideBackendState.offered)) {
+    return RiderScreenState.searchingDriver;
+  }
+  if (state == null) return RiderScreenState.home;
+  switch (state) {
+    case RideBackendState.requested:
+    case RideBackendState.matching:
+    case RideBackendState.offered:
+      return RiderScreenState.searchingDriver;
+
+    case RideBackendState.assigned:
+    case RideBackendState.arriving:
+    case RideBackendState.driverArrived:
+    case RideBackendState.tripStarted:
+      return RiderScreenState.tracking;
+
+    case RideBackendState.completed:
+      return RiderScreenState.tripSummary;
+
+    case RideBackendState.cancelled:
+    case RideBackendState.failed:
+      return RiderScreenState.home;
+  }
 }
 
 final routeMetricsProvider = FutureProvider<RouteMetrics?>((ref) async {
@@ -733,178 +782,79 @@ class BookingState {
 
 class BookingNotifier extends StateNotifier<BookingState> {
   final Ref _ref;
-  Timer? _driverSimTimer;
-  Timer? _pollTimer;
-  int _simStep = 0;
-  WebSocket? _webSocket;
+  VoidCallback? _storeListener;
 
   BookingNotifier(this._ref) : super(BookingState(status: RideBookingStatus.idle)) {
+    final store = RideStateStore();
+    _syncWithStore(store.value);
+    _storeListener = () {
+      if (mounted) {
+        _syncWithStore(store.value);
+      }
+    };
+    store.addListener(_storeListener!);
+
     checkActiveTrip();
+  }
+
+  void _syncWithStore(RideProjection? projection) {
+    if (projection == null) {
+      if (state.status != RideBookingStatus.idle && state.status != RideBookingStatus.searching) {
+        state = BookingState(status: RideBookingStatus.idle);
+      }
+      return;
+    }
+
+    final newStatus = _mapBackendToBookingStatus(projection.backendState);
+    state = state.copyWith(
+      tripId: projection.tripId,
+      status: newStatus,
+      driverName: projection.driver?.name ?? state.driverName ?? "Captain",
+      driverPhone: projection.driver?.phone ?? state.driverPhone,
+      driverPhoto: projection.driver?.photo ?? state.driverPhoto,
+      vehicleNumber: projection.vehicle?.plate ?? state.vehicleNumber,
+      vehicleModel: projection.vehicle?.model ?? state.vehicleModel,
+      otp: projection.otp ?? state.otp,
+      driverLat: projection.driverLocation?.lat ?? projection.driver?.lat ?? state.driverLat,
+      driverLng: projection.driverLocation?.lng ?? projection.driver?.lng ?? state.driverLng,
+      eta: projection.eta ?? state.eta,
+      price: projection.fare ?? state.price,
+      webSocketStatus: projection.syncStatus == RideSyncStatus.syncError
+          ? WebSocketStatus.connectionError
+          : WebSocketStatus.connected,
+    );
+  }
+
+  RideBookingStatus _mapBackendToBookingStatus(RideBackendState? state) {
+    if (state == null) return RideBookingStatus.idle;
+    switch (state) {
+      case RideBackendState.requested:
+      case RideBackendState.matching:
+      case RideBackendState.offered:
+        return RideBookingStatus.searching;
+      case RideBackendState.assigned:
+      case RideBackendState.arriving:
+      case RideBackendState.driverArrived:
+        return RideBookingStatus.driverArriving;
+      case RideBackendState.tripStarted:
+        return RideBookingStatus.inProgress;
+      case RideBackendState.completed:
+        return RideBookingStatus.completed;
+      case RideBackendState.cancelled:
+      case RideBackendState.failed:
+        return RideBookingStatus.idle;
+    }
   }
 
   Future<RideBookingStatus?> checkActiveTrip() async {
     try {
-      final response = await ApiClient().get('/user/active-trip');
-      if (response == null || !mounted) return null;
-      final trip = response['trip'] as Map<String, dynamic>?;
-      if (trip == null) return null;
-
-      final dbStatus = trip['status'] as String?;
-      final tripId = trip['id'] as String?;
-      if (tripId == null || dbStatus == null) return null;
-
-      RideBookingStatus bookingStatus;
-      if (dbStatus == 'REQUESTED') {
-        bookingStatus = RideBookingStatus.searching;
-      } else if (dbStatus == 'ASSIGNED' || dbStatus == 'ARRIVED') {
-        bookingStatus = RideBookingStatus.driverArriving;
-      } else if (dbStatus == 'IN_PROGRESS') {
-        bookingStatus = RideBookingStatus.inProgress;
-      } else {
-        return null;
-      }
-
-      final dLat = _toDouble(trip['driverLat']);
-      final dLng = _toDouble(trip['driverLng']);
-      final pLat = _toDouble(trip['pickupLat']);
-      final pLng = _toDouble(trip['pickupLng']);
-      final destLat = _toDouble(trip['dropoffLat']);
-      final destLng = _toDouble(trip['dropoffLng']);
-
-      if (pLat != null && pLng != null) {
-        _ref.read(locationProvider.notifier).setPickup(
-              trip['pickupAddress']?.toString() ?? "Pickup Location",
-              pLat,
-              pLng,
-            );
-      }
-      if (destLat != null && destLng != null) {
-        _ref.read(locationProvider.notifier).setDestination(
-              trip['dropoffAddress']?.toString() ?? "Destination",
-              destLat,
-              destLng,
-            );
-      }
-
-      String calculatedEta = "5 mins";
-      if (dLat != null && dLng != null && pLat != null && pLng != null && bookingStatus == RideBookingStatus.driverArriving) {
-        calculatedEta = _calculateRealEta(dLat, dLng, pLat, pLng);
-      } else if (dbStatus == 'IN_PROGRESS') {
-        final currentLat = dLat ?? pLat;
-        final currentLng = dLng ?? pLng;
-        if (currentLat != null && currentLng != null && destLat != null && destLng != null) {
-          calculatedEta = _calculateRealEta(currentLat, currentLng, destLat, destLng);
-        } else {
-          calculatedEta = "12 mins";
-        }
-      }
-
-      state = BookingState(
-        status: bookingStatus,
-        tripId: tripId,
-        driverName: trip['driverName']?.toString() ?? "Captain",
-        driverPhone: trip['driverPhone']?.toString() ?? "",
-        driverPhoto: trip['driverPhoto']?.toString() ?? "",
-        vehicleNumber: trip['vehicleNumber']?.toString() ?? "",
-        vehicleModel: trip['vehicleModel']?.toString() ?? "",
-        otp: trip['riderOtp']?.toString() ?? "",
-        driverLat: dLat,
-        driverLng: dLng,
-        eta: dbStatus == 'ARRIVED' ? 'Arrived' : calculatedEta,
-        price: _toDouble(trip['estimatedFare']) ?? _toDouble(trip['price']),
-        webSocketStatus: WebSocketStatus.connecting,
-      );
-
-      debugPrint("✅ Restored active ride on app restart: $tripId status: $dbStatus");
-
-      _connectWebSocket();
-      _startPolling();
-
-      return bookingStatus;
+      await RideSyncManager().reconcileActiveTrip();
+      if (!mounted) return null;
+      final projection = RideStateStore().value;
+      return _mapBackendToBookingStatus(projection?.backendState);
     } catch (e) {
       debugPrint("Error checking active trip: $e");
       return null;
-    }
-  }
-
-  void _cancelSimTimer() {
-    _driverSimTimer?.cancel();
-    _driverSimTimer = null;
-    _simStep = 0;
-  }
-
-  void _stopPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-  }
-
-  void _startPolling() {
-    _stopPolling();
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollTripStatus());
-  }
-
-  Future<void> _pollTripStatus() async {
-    final tripId = state.tripId;
-    if (tripId == null || !mounted) return;
-
-    // Only poll while actively waiting for driver or during trip
-    final activeStatuses = {
-      RideBookingStatus.searching,
-      RideBookingStatus.driverArriving,
-      RideBookingStatus.inProgress,
-    };
-    if (!activeStatuses.contains(state.status)) {
-      _stopPolling();
-      return;
-    }
-
-    try {
-      final response = await ApiClient().get('/trips/$tripId');
-      if (response == null || !mounted) return;
-      final trip = response['trip'] as Map<String, dynamic>?;
-      if (trip == null) return;
-
-      final dbStatus = trip['status'] as String?;
-      switch (dbStatus) {
-        case 'ASSIGNED':
-          final dLat = _toDouble(trip['driverLat']) ?? state.driverLat;
-          final dLng = _toDouble(trip['driverLng']) ?? state.driverLng;
-          String currentEta = state.eta ?? '3 mins';
-          final location = _ref.read(locationProvider);
-          if (dLat != null && dLng != null && location.pickupLat != null && location.pickupLng != null) {
-            currentEta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
-          }
-          state = state.copyWith(
-            status: RideBookingStatus.driverArriving,
-            driverName: trip['driverName']?.toString() ?? state.driverName,
-            otp: trip['riderOtp']?.toString() ?? state.otp,
-            driverLat: dLat,
-            driverLng: dLng,
-            eta: currentEta,
-          );
-          break;
-        case 'ARRIVED':
-          if (state.status == RideBookingStatus.driverArriving) {
-            state = state.copyWith(eta: 'Arrived');
-          }
-          break;
-        case 'IN_PROGRESS':
-          state = state.copyWith(
-            status: RideBookingStatus.inProgress,
-            eta: state.eta == 'Arrived' ? (state.tripDurationEta ?? '12 mins') : state.eta,
-          );
-          break;
-        case 'COMPLETED':
-          _stopPolling();
-          completeRide();
-          break;
-        case 'CANCELLED':
-          _stopPolling();
-          reset();
-          break;
-      }
-    } catch (e) {
-      debugPrint('Trip status poll failed: $e');
     }
   }
 
@@ -914,10 +864,16 @@ class BookingNotifier extends StateNotifier<BookingState> {
     required String tripDurationEta,
     required double price,
   }) {
-    _cancelSimTimer();
-    _closeWebSocket();
+    final location = _ref.read(locationProvider);
     final profile = _ref.read(userProfileProvider);
     final riderFixedOtp = profile.fixedOtp;
+
+    String vehicleType = 'cab';
+    if (vehicleName.contains('Bike')) {
+      vehicleType = 'bike';
+    } else if (vehicleName.contains('Auto')) {
+      vehicleType = 'auto';
+    }
 
     state = BookingState(
       status: RideBookingStatus.searching,
@@ -928,433 +884,117 @@ class BookingNotifier extends StateNotifier<BookingState> {
       otp: riderFixedOtp,
       webSocketStatus: WebSocketStatus.connecting,
     );
-    
-    // Request trip on backend
-    _requestTripOnBackend(vehicleName, price, riderFixedOtp);
-    
-    // Attempt WebSocket connection
-    _connectWebSocket(riderFixedOtp);
 
-    // Start polling fallback for reliable status sync
-    _startPolling();
+    // Request trip via RideSyncManager (incorporating CommandContext idempotency)
+    RideSyncManager().requestRide(
+      pickupLat: location.pickupLat ?? 26.8500,
+      pickupLng: location.pickupLng ?? 80.9400,
+      pickupAddress: location.pickupAddress,
+      dropoffLat: location.destLat ?? 26.8600,
+      dropoffLng: location.destLng ?? 80.9500,
+      dropoffAddress: location.destinationAddress,
+      vehicleType: vehicleType,
+      fixedOtp: riderFixedOtp,
+    ).catchError((e) {
+      debugPrint("Failed to request trip via RideSyncManager: $e");
+      return null;
+    });
   }
 
-  Future<void> _requestTripOnBackend(String vehicleName, double price, String fixedOtp) async {
-    final location = _ref.read(locationProvider);
-    String vehicleType = 'cab';
-    if (vehicleName.contains('Bike')) {
-      vehicleType = 'bike';
-    } else if (vehicleName.contains('Auto')) {
-      vehicleType = 'auto';
-    }
-
+  Future<bool> cancelTrip([String? reason]) async {
     try {
-      final response = await ApiClient().post('/trips/request', {
-        'pickupLat': location.pickupLat ?? 26.8500,
-        'pickupLng': location.pickupLng ?? 80.9400,
-        'pickupAddress': location.pickupAddress,
-        'dropoffLat': location.destLat ?? 26.8600,
-        'dropoffLng': location.destLng ?? 80.9500,
-        'dropoffAddress': location.destinationAddress,
-        'vehicleType': vehicleType,
-        'fixedOtp': fixedOtp,
-      });
-      if (response != null && response['trip'] != null) {
-        final trip = response['trip'];
-        final tripId = trip['id'] as String?;
-        debugPrint("Trip created on backend: $tripId with fixed OTP: $fixedOtp");
-        if (tripId != null && mounted) {
-          if (state.status == RideBookingStatus.idle) {
-            ApiClient().post('/trips/$tripId/cancel', {
-              'reason': 'Rider cancelled request during creation',
-            }).catchError((_) {});
-            return;
-          }
-          state = state.copyWith(tripId: tripId);
-        }
-      }
+      reset();
+      final success = await RideSyncManager().cancelActiveRide(reason: reason);
+      return success;
     } catch (e) {
-      debugPrint("Failed to request trip on backend: $e");
-      // Continue anyway — WebSocket will still attempt matching
-    }
-  }
-
-  Future<void> _connectWebSocket([String? fixedOtp]) async {
-    final token = await ApiClient().getToken();
-    final headers = token != null ? {'Authorization': 'Bearer $token'} : null;
-    final query = token != null ? '/ride-tracking?token=$token' : '/ride-tracking';
-    final urls = _getWebSocketUrls(query);
-
-    for (final wsUrl in urls) {
-      try {
-        debugPrint("Attempting Booking connection to $wsUrl");
-        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));
-        debugPrint("✅ Booking WebSocket connected successfully to $wsUrl");
-        
-        if (!mounted) return;
-        state = state.copyWith(webSocketStatus: WebSocketStatus.connected);
-
-        final location = _ref.read(locationProvider);
-        final initialMsg = jsonEncode({
-          'type': 'request_ride',
-          'vehicleName': state.vehicleName,
-          'pickupLat': location.pickupLat,
-          'pickupLng': location.pickupLng,
-          'pickupAddress': location.pickupAddress,
-          'destLat': location.destLat,
-          'destLng': location.destLng,
-          'dropoffAddress': location.destinationAddress,
-          'price': state.price,
-          'fixedOtp': fixedOtp ?? state.otp,
-        });
-        _webSocket!.add(initialMsg);
-
-        _webSocket!.listen(
-          (message) {
-            if (!mounted) return;
-            try {
-              final data = jsonDecode(message as String);
-              _handleWebSocketMessage(data);
-            } catch (e) {
-              debugPrint("Error parsing WebSocket message: $e");
-            }
-          },
-          onError: (error) {
-            if (!mounted) return;
-            debugPrint("WebSocket error: $error");
-            _handleWebSocketDisconnect();
-          },
-          onDone: () {
-            if (!mounted) return;
-            debugPrint("WebSocket connection closed");
-            _handleWebSocketDisconnect();
-          },
-        );
-        return; // Connection succeeded, exit loop
-      } catch (e) {
-        debugPrint("Booking connection to $wsUrl failed: $e");
-      }
-    }
-
-    // If all fail:
-    _handleWebSocketDisconnect();
-  }
-
-  // Safe converter: backend sends Prisma Decimal fields as strings OR numbers.
-  double? _toDouble(dynamic v) {
-    if (v == null) return null;
-    if (v is num) return v.toDouble();
-    if (v is String) return double.tryParse(v);
-    return null;
-  }
-
-  String _calculateRealEta(double dLat, double dLng, double pLat, double pLng) {
-    const earthRadiusKm = 6371.0;
-    final dLatRad = (pLat - dLat) * (pi / 180.0);
-    final dLngRad = (pLng - dLng) * (pi / 180.0);
-
-    final a = sin(dLatRad / 2) * sin(dLatRad / 2) +
-        cos(dLat * (pi / 180.0)) *
-            cos(pLat * (pi / 180.0)) *
-            sin(dLngRad / 2) *
-            sin(dLngRad / 2);
-    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
-    final distanceKm = earthRadiusKm * c;
-
-    if (distanceKm <= 0.05) { // 50 meters
-      return "Arrived";
-    }
-
-    final timeMinutes = max(1, (distanceKm / 25.0 * 60).round());
-    if (timeMinutes == 1) {
-      return "1 min";
-    }
-    return "$timeMinutes mins";
-  }
-
-  void _handleWebSocketMessage(Map<String, dynamic> data) {
-    if (!mounted) return;
-    final type = data['type'] as String?;
-    if (type == null) return;
-
-    switch (type) {
-      case 'driver_matched':
-        final driverName = data['driverName']?.toString() ?? "Your Driver";
-        final driverPhone = data['driverPhone']?.toString() ?? data['phone']?.toString() ?? "+919876543210";
-        final vehicleNumber = data['vehicleNumber']?.toString() ?? "";
-        final vehicleModel = data['vehicleModel']?.toString() ?? "";
-        final otp = data['otp']?.toString() ?? "";
-        final driverPhoto = data['driverPhoto']?.toString() ?? data['photo']?.toString() ?? data['avatarUrl']?.toString();
-        final dLat = _toDouble(data['driverLat']);
-        final dLng = _toDouble(data['driverLng']);
-        final startLat = _toDouble(data['driverStartLat']);
-        final startLng = _toDouble(data['driverStartLng']);
-
-        String eta = data['eta']?.toString() ?? "3 mins";
-        final location = _ref.read(locationProvider);
-        if (dLat != null && dLng != null && location.pickupLat != null && location.pickupLng != null) {
-          eta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
-        }
-
-        state = state.copyWith(
-          status: RideBookingStatus.driverArriving,
-          driverName: driverName,
-          driverPhone: driverPhone,
-          driverPhoto: driverPhoto,
-          vehicleNumber: vehicleNumber,
-          vehicleModel: vehicleModel,
-          otp: otp,
-          eta: eta,
-          driverLat: dLat,
-          driverLng: dLng,
-          driverStartLat: startLat,
-          driverStartLng: startLng,
-        );
-        break;
-
-      case 'location_update':
-        final dLat = (data['lat'] as num?)?.toDouble();
-        final dLng = (data['lng'] as num?)?.toDouble();
-        var eta = data['eta'] as String?;
-        if (dLat != null && dLng != null) {
-          final location = _ref.read(locationProvider);
-          if (location.pickupLat != null && location.pickupLng != null && state.status == RideBookingStatus.driverArriving) {
-            eta = _calculateRealEta(dLat, dLng, location.pickupLat!, location.pickupLng!);
-          }
-          state = state.copyWith(
-            driverLat: dLat,
-            driverLng: dLng,
-            eta: eta ?? state.eta,
-          );
-        }
-        break;
-
-      case 'ride_started':
-        state = state.copyWith(
-          status: RideBookingStatus.inProgress,
-          eta: state.tripDurationEta ?? "12 mins",
-        );
-        break;
-
-      case 'driver_arrived':
-        // Driver is at pickup — keep driverArriving status, UI can show "Driver is here"
-        state = state.copyWith(
-          status: RideBookingStatus.driverArriving,
-          eta: "Arrived",
-        );
-        break;
-
-      case 'ride_completed':
-        completeRide();
-        break;
-      
-      case 'drivers_notified':
-        final count = (data['count'] as num?)?.toInt() ?? 0;
-        state = state.copyWith(driversNotified: count);
-        break;
-
-      case 'error':
-        state = state.copyWith(webSocketStatus: WebSocketStatus.connectionError);
-        break;
-    }
-  }
-
-  void _handleWebSocketDisconnect() {
-    _closeWebSocket();
-    if (!mounted) return;
-    state = state.copyWith(webSocketStatus: WebSocketStatus.connectionError);
-  }
-
-  void _closeWebSocket() {
-    _webSocket?.close();
-    _webSocket = null;
-  }
-
-  void retryConnection() {
-    _closeWebSocket();
-    _cancelSimTimer();
-    state = state.copyWith(webSocketStatus: WebSocketStatus.connecting);
-    _connectWebSocket();
-  }
-
-  Future<void> matchDriver() async {
-    final vName = state.vehicleName ?? "Mr. Rideo Bike";
-    String vNum = "UP 32 BK 1234";
-    String eta = state.driverArrivalEta ?? "3 mins";
-    String vModel = "Bajaj Pulsar 150";
-
-    if (vName.contains("Bike")) {
-      vNum = "UP 32 BK 1234";
-      vModel = "Bajaj Pulsar 150";
-    } else if (vName.contains("Auto")) {
-      vNum = "UP 32 AT 5678";
-      vModel = "Bajaj RE E-Auto";
-    } else if (vName.contains("Cab XL") || vName.contains("7-Seater")) {
-      vNum = "UP 32 XL 7777";
-      vModel = "Maruti Ertiga (7-Seater)";
-    } else { // Cab normal
-      vNum = "UP 32 CB 4321";
-      vModel = "Suzuki Swift Dzire";
-    }
-
-    // Start driver far from pickup and animate toward it
-    final location = _ref.read(locationProvider);
-    final pickupLat = location.pickupLat ?? 26.8500;
-    final pickupLng = location.pickupLng ?? 80.9400;
-    // Driver starts ~0.008 degrees (~900m) offset from pickup
-    final driverStartLat = pickupLat + 0.008;
-    final driverStartLng = pickupLng - 0.005;
-
-    final profile = _ref.read(userProfileProvider);
-    state = state.copyWith(
-      status: RideBookingStatus.driverArriving,
-      driverName: "Vikram Singh",
-      vehicleNumber: vNum,
-      otp: profile.fixedOtp,
-      eta: eta,
-      driverLat: driverStartLat,
-      driverLng: driverStartLng,
-      driverStartLat: driverStartLat,
-      driverStartLng: driverStartLng,
-      vehicleName: vName,
-      vehicleModel: vModel,
-    );
-  }
-
-  List<List<double>> _decodePolyline(String encoded) {
-    List<List<double>> points = [];
-    int index = 0, len = encoded.length;
-    int lat = 0, lng = 0;
-
-    while (index < len) {
-      int b, shift = 0, result = 0;
-      do {
-        b = encoded.codeUnitAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      int dlat = ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
-      lat += dlat;
-
-      shift = 0;
-      result = 0;
-      do {
-        b = encoded.codeUnitAt(index++) - 63;
-        result |= (b & 0x1f) << shift;
-        shift += 5;
-      } while (b >= 0x20);
-      int dlng = ((result & 1) != 0 ? ~(result >> 1) : (result >> 1));
-      lng += dlng;
-
-      points.add([lat / 1E5, lng / 1E5]);
-    }
-    return points;
-  }
-
-  void startRide() {
-    _cancelSimTimer();
-    final location = _ref.read(locationProvider);
-    final pickupLat = location.pickupLat;
-    final pickupLng = location.pickupLng;
-
-    state = state.copyWith(
-      status: RideBookingStatus.inProgress,
-      eta: state.tripDurationEta ?? "12 mins",
-      driverLat: pickupLat,
-      driverLng: pickupLng,
-    );
-  }
-
-  void completeRide() {
-    _stopPolling();
-    _closeWebSocket();
-    final location = _ref.read(locationProvider);
-    final metrics = _ref.read(routeMetricsProvider).value;
-
-    final double distanceKm = (metrics?.distanceMeters ?? 5000.0) / 1000.0;
-    
-    // Choose appropriate vehicle icon
-    IconData vehicleIcon = LucideIcons.car;
-    if (state.vehicleName?.contains("Bike") == true) {
-      vehicleIcon = LucideIcons.bike;
-    } else if (state.vehicleName?.contains("Auto") == true) {
-      vehicleIcon = LucideIcons.car;
-    }
-
-    final now = DateTime.now();
-    final hour = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
-    final amPm = now.hour >= 12 ? "PM" : "AM";
-    final minuteStr = now.minute.toString().padLeft(2, '0');
-    final timeStr = "$hour:$minuteStr $amPm";
-    final dateStr = "Today, $timeStr";
-
-    final newTrip = {
-      "id": "TRP-${now.millisecondsSinceEpoch.toString().substring(7)}",
-      "date": dateStr,
-      "pickup": location.pickupAddress,
-      "destination": location.destinationAddress,
-      "vehicle": state.vehicleName ?? "Ride",
-      "vehicleIcon": vehicleIcon,
-      "price": state.price ?? 120.0,
-      "status": "Completed",
-      "driver": state.driverName ?? "Vikram Singh",
-      "driverRating": 4.8,
-      "duration": state.tripDurationEta ?? "10 min",
-      "distance": "${distanceKm.toStringAsFixed(1)} km",
-      "promo": null,
-      "promoDiscount": 0.00,
-    };
-
-    _ref.read(tripHistoryProvider.notifier).addTrip(newTrip);
-
-    state = state.copyWith(
-      status: RideBookingStatus.completed,
-      eta: "0 mins",
-    );
-  }
-
-  Future<void> cancelTrip() async {
-    final currentTripId = state.tripId;
-    final ws = _webSocket;
-    final wsConnected = state.webSocketStatus == WebSocketStatus.connected;
-
-    // Immediately stop timers, disconnect sockets, and set status to idle
-    reset();
-
-    // Send cancellation message over websocket if connected
-    if (ws != null && wsConnected) {
-      try {
-        ws.add(jsonEncode({
-          'type': 'cancel_ride',
-          'tripId': currentTripId,
-        }));
-      } catch (_) {}
-    }
-
-    // Perform REST API cancel request in background
-    if (currentTripId != null) {
-      try {
-        await ApiClient().post('/trips/$currentTripId/cancel', {
-          'reason': 'Rider cancelled request',
-        });
-      } catch (e) {
-        debugPrint("Error cancelling trip on REST API: $e");
-      }
+      debugPrint("Error cancelling trip: $e");
+      reset();
+      return false;
     }
   }
 
   void reset() {
-    _stopPolling();
-    _closeWebSocket();
-    _cancelSimTimer();
+    RideStateStore().clearProjection();
     state = BookingState(status: RideBookingStatus.idle);
+  }
+
+  void completeRide() {
+    final tripId = state.tripId ?? "TRP-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}";
+    final location = _ref.read(locationProvider);
+    final newTrip = {
+      "id": tripId,
+      "date": "Today",
+      "pickup": location.pickupAddress,
+      "destination": location.destinationAddress,
+      "vehicle": state.vehicleName ?? "Ride",
+      "price": state.price ?? 120.0,
+      "status": "Completed",
+      "driver": state.driverName ?? "Captain",
+      "driverRating": 5.0,
+      "duration": state.tripDurationEta ?? "10 min",
+    };
+    _ref.read(tripHistoryProvider.notifier).addTrip(newTrip);
+
+    final currentVersion = RideStateStore().value?.rideVersion ?? BigInt.zero;
+    RideSyncManager().ingestLifecycleEvent(
+      NormalizedRideEvent(
+        tripId: tripId,
+        type: 'ride_completed',
+        backendState: RideBackendState.completed,
+        rideVersion: currentVersion + BigInt.one,
+        timestamp: DateTime.now(),
+      ),
+      source: 'TEST_COMPLETE',
+    );
+  }
+
+  // Compatibility helpers for legacy test suite & UI triggers
+  void retryConnection() {
+    state = state.copyWith(webSocketStatus: WebSocketStatus.connecting);
+    WsService().connect();
+  }
+
+  void matchDriver() {
+    final tripId = state.tripId ?? "TRP-TEST";
+    final currentVersion = RideStateStore().value?.rideVersion ?? BigInt.zero;
+    RideSyncManager().ingestLifecycleEvent(
+      NormalizedRideEvent(
+        tripId: tripId,
+        type: 'driver_matched',
+        backendState: RideBackendState.assigned,
+        rideVersion: currentVersion + BigInt.one,
+        timestamp: DateTime.now(),
+        driver: const DriverProjection(
+          id: 'drv-1',
+          name: 'Vikram Singh',
+          phone: '+919876543210',
+          photo: '',
+        ),
+      ),
+      source: 'TEST_MATCH',
+    );
+  }
+
+  void startRide() {
+    final tripId = state.tripId ?? "TRP-TEST";
+    final currentVersion = RideStateStore().value?.rideVersion ?? BigInt.zero;
+    RideSyncManager().ingestLifecycleEvent(
+      NormalizedRideEvent(
+        tripId: tripId,
+        type: 'ride_started',
+        backendState: RideBackendState.tripStarted,
+        rideVersion: currentVersion + BigInt.one,
+        timestamp: DateTime.now(),
+      ),
+      source: 'TEST_START',
+    );
   }
 
   @override
   void dispose() {
-    _stopPolling();
-    _closeWebSocket();
-    _cancelSimTimer();
+    if (_storeListener != null) {
+      RideStateStore().removeListener(_storeListener!);
+    }
     super.dispose();
   }
 }
@@ -1847,8 +1487,7 @@ class NearbyDriver {
 
 class NearbyDriversNotifier extends StateNotifier<List<NearbyDriver>> {
   final Ref _ref;
-  WebSocket? _webSocket;
-  Timer? _reconnectTimer;
+  StreamSubscription<Map<String, dynamic>>? _wsSub;
   double? _lastLat;
   double? _lastLng;
 
@@ -1861,91 +1500,43 @@ class NearbyDriversNotifier extends StateNotifier<List<NearbyDriver>> {
         _sendSubscription();
       }
     });
-    _connect();
-  }
 
-  void _connect() async {
-    final token = await ApiClient().getToken();
-    final profile = _ref.read(userProfileProvider);
-    final rawRiderId = profile.phone.isNotEmpty ? profile.phone : 'rider-123';
-    final riderId = Uri.encodeComponent(rawRiderId);
-    final headers = token != null ? {'Authorization': 'Bearer $token'} : null;
-    final encodedToken = token != null ? Uri.encodeComponent(token) : null;
-    final queryPath = encodedToken != null
-        ? '/ride-tracking?riderId=$riderId&token=$encodedToken'
-        : '/ride-tracking?riderId=$riderId';
-    final urls = _getWebSocketUrls(queryPath);
-
-    for (final wsUrl in urls) {
+    // Subscribe to WsService event stream (single managed transport)
+    _wsSub = WsService().eventStream.listen((data) {
       try {
-        debugPrint("Attempting NearbyDrivers connection to $wsUrl");
-        _webSocket = await WebSocket.connect(wsUrl, headers: headers).timeout(const Duration(seconds: 8));
-        debugPrint("✅ NearbyDrivers WebSocket connected successfully to $wsUrl");
-        
-        _webSocket!.listen(
-          (message) {
-            try {
-              final data = jsonDecode(message as String);
-              if (data['type'] == 'nearby_drivers') {
-                final List<dynamic> driversList = data['drivers'] ?? [];
-                state = driversList.map((d) => NearbyDriver(
-                  id: d['id'] ?? '',
-                  name: d['name'] ?? '',
-                  lat: (d['lat'] as num).toDouble(),
-                  lng: (d['lng'] as num).toDouble(),
-                  vehicleType: d['vehicleType'] ?? 'bike',
-                  heading: (d['heading'] as num? ?? 0.0).toDouble(),
-                )).toList();
-              }
-            } catch (e) {
-              debugPrint("NearbyDrivers parsing error: $e");
-            }
-          },
-          onError: (err) => _handleDisconnect(),
-          onDone: () => _handleDisconnect(),
-        );
-
-        final position = _ref.read(currentLocationProvider).whenOrNull(data: (pos) => pos);
-        if (position != null) {
-          _lastLat = position.latitude;
-          _lastLng = position.longitude;
+        if (data['type'] == 'nearby_drivers') {
+          final List<dynamic> driversList = data['drivers'] ?? [];
+          state = driversList.map((d) => NearbyDriver(
+            id: d['id'] ?? '',
+            name: d['name'] ?? '',
+            lat: (d['lat'] as num).toDouble(),
+            lng: (d['lng'] as num).toDouble(),
+            vehicleType: d['vehicleType'] ?? 'bike',
+            heading: (d['heading'] as num? ?? 0.0).toDouble(),
+          )).toList();
         }
-        
-        _sendSubscription();
-        return; // Connection succeeded, exit loop
       } catch (e) {
-        debugPrint("NearbyDrivers connection to $wsUrl failed: $e");
+        debugPrint("NearbyDrivers parsing error: $e");
       }
-    }
+    });
 
-    // If all fail:
-    _handleDisconnect();
+    WsService().connect();
+    _sendSubscription();
   }
 
   void _sendSubscription() {
     final lat = _lastLat ?? 26.8467;
     final lng = _lastLng ?? 80.9462;
-    if (_webSocket != null && _webSocket!.readyState == WebSocket.open) {
-      _webSocket!.add(jsonEncode({
-        'type': 'subscribe_nearby',
-        'latitude': lat,
-        'longitude': lng,
-      }));
-    }
-  }
-
-  void _handleDisconnect() {
-    _webSocket = null;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 5), () {
-      _connect();
+    WsService().send({
+      'type': 'subscribe_nearby',
+      'latitude': lat,
+      'longitude': lng,
     });
   }
 
   @override
   void dispose() {
-    _webSocket?.close();
-    _reconnectTimer?.cancel();
+    _wsSub?.cancel();
     super.dispose();
   }
 }

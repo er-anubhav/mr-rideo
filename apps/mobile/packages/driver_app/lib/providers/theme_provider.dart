@@ -8,7 +8,7 @@ class ThemeNotifier extends StateNotifier<ThemeMode> {
   static const String _prefKey = 'theme_mode';
   final SharedPreferences _prefs;
 
-  ThemeNotifier(this._prefs) : super(ThemeMode.dark) {
+  ThemeNotifier(this._prefs) : super(ThemeMode.light) {
     _loadTheme();
   }
 
@@ -21,7 +21,7 @@ class ThemeNotifier extends StateNotifier<ThemeMode> {
     } else if (savedMode == 'system') {
       state = ThemeMode.system;
     } else {
-      state = ThemeMode.dark;
+      state = ThemeMode.light;
     }
     _updateAppColors();
   }

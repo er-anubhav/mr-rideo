@@ -46,14 +46,29 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
     FlutterNativeSplash.remove();
     if (!mounted) return;
     if (token != null && token.isNotEmpty) {
-      final activeStatus = await ref.read(bookingProvider.notifier).checkActiveTrip();
+      // Reconcile active trip with authoritative backend state
+      await RideSyncManager().reconcileActiveTrip();
+      // Legacy fallback support underneath
+      await ref.read(bookingProvider.notifier).checkActiveTrip().catchError((_) => null);
+
       if (!mounted) return;
-      if (activeStatus == RideBookingStatus.searching) {
-        context.go('/searching-driver');
-      } else if (activeStatus == RideBookingStatus.driverArriving || activeStatus == RideBookingStatus.inProgress) {
-        context.go('/tracking');
-      } else {
-        context.go('/home');
+      final backendState = ref.read(rideBackendStateProvider);
+      final syncStatus = ref.read(rideSyncStatusProvider);
+      final screenState = mapBackendStateToScreen(backendState, syncStatus);
+
+      switch (screenState) {
+        case RiderScreenState.searchingDriver:
+          context.go('/searching-driver');
+          break;
+        case RiderScreenState.tracking:
+          context.go('/tracking');
+          break;
+        case RiderScreenState.tripSummary:
+          context.go('/trip-summary');
+          break;
+        case RiderScreenState.home:
+          context.go('/home');
+          break;
       }
     } else {
       context.go('/auth/phone');

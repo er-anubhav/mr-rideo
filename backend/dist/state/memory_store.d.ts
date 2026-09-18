@@ -28,6 +28,7 @@ export interface TripState {
     dropoffAddress: string;
     price: number;
     otp: string;
+    rideVersion?: string;
     createdAt: number;
     startedAt?: number;
     completedAt?: number;

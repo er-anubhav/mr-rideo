@@ -7,7 +7,6 @@ import 'package:shared/shared.dart';
 
 import '../providers/theme_provider.dart';
 import '../providers/ui_state_providers.dart';
-import '../widgets/ride_matched_modal.dart';
 
 class SearchingDriverScreen extends ConsumerStatefulWidget {
   const SearchingDriverScreen({super.key});
@@ -37,33 +36,24 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Listen for state change to matched or in progress
-    ref.listen<BookingState>(bookingProvider, (previous, next) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (previous?.status != RideBookingStatus.driverArriving &&
-            next.status == RideBookingStatus.driverArriving) {
-          RideMatchedModal.show(
-            context,
-            driverName: (next.driverName != null && next.driverName!.isNotEmpty) ? next.driverName! : 'Captain',
-            driverPhone: next.driverPhone ?? '',
-            vehicleModel: next.vehicleModel ?? 'Vehicle',
-            vehiclePlate: next.vehicleNumber ?? '',
-            otp: next.otp ?? '',
-            onProceedToTracking: () {
-              if (mounted) context.go('/tracking');
-            },
-          );
-        } else if (next.status == RideBookingStatus.inProgress) {
-          context.go('/tracking');
-        }
-      });
+    final booking = ref.watch(bookingProvider);
+    final backendState = ref.watch(rideBackendStateProvider);
+    final syncStatus = ref.watch(rideSyncStatusProvider);
+
+    // Single navigation authority derived from backendState & syncStatus
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final targetScreen = mapBackendStateToScreen(backendState, syncStatus, bookingStatus: booking.status);
+      if (targetScreen == RiderScreenState.tracking) {
+        context.go('/tracking');
+      } else if (targetScreen == RiderScreenState.home && (backendState == RideBackendState.cancelled || booking.status == RideBookingStatus.idle)) {
+        context.go('/home');
+      }
     });
 
     final themeMode = ref.watch(themeProvider);
     final isDark = themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system && AppColors.isDark);
-    final booking = ref.watch(bookingProvider);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -124,7 +114,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
               "Finding your ride...",
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 22,
-                
+                fontWeight: FontWeight.w500,
                 letterSpacing: -0.5,
                 color: AppColors.textPrimary,
               ),
@@ -134,6 +124,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
               "Matching you with the nearest Mr. Rideo captains",
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 14,
+                fontWeight: FontWeight.w500,
                 color: AppColors.textSecondary,
               ),
               textAlign: TextAlign.center,
@@ -165,7 +156,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                             "${booking.driversNotified} captain${booking.driversNotified > 1 ? 's' : ''} notified",
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
-                              fontWeight: FontWeight.w300,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.success,
                             ),
                           ),
@@ -197,7 +188,7 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                           "Your price is locked. No surge will be applied.",
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
-                            
+                            fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -208,11 +199,9 @@ class _SearchingDriverScreenState extends ConsumerState<SearchingDriverScreen>
                   SecondaryButton(
                     text: "Cancel Ride Request",
                     height: 40,
-                    onPressed: () {
-                      ref.read(bookingProvider.notifier).cancelTrip();
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
+                    onPressed: () async {
+                      await ref.read(bookingProvider.notifier).cancelTrip();
+                      if (context.mounted) {
                         context.go('/home');
                       }
                     },
