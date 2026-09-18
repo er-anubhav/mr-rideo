@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import './App.css';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import { useAuth } from './hooks/useAuth';
-import { User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, AlertCircle, ArrowLeft } from 'lucide-react';
+import LandingPage from './landing/LandingPage';
+import LegalPage from './landing/LegalPage';
 
 const DEFAULT_USERNAME = process.env.REACT_APP_ADMIN_USERNAME || '';
 const DEFAULT_PASSWORD = process.env.REACT_APP_ADMIN_PASSWORD || '';
 
-function App() {
+export function AdminPortal() {
   const { user, login, logout, isAuthenticated } = useAuth();
   const [loginError, setLoginError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -40,11 +43,11 @@ function App() {
       return;
     }
 
-    const success = await login(credentials);
+    const res = await login(credentials);
     setIsLoading(false);
 
-    if (!success) {
-      setLoginError('Invalid credentials. Please check and try again.');
+    if (!res.success) {
+      setLoginError(res.error || 'Invalid credentials. Please check and try again.');
     }
   };
 
@@ -64,9 +67,20 @@ function App() {
             boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06), 0 32px 56px rgba(0,0,0,0.04)',
           }}
         >
+          {/* Back to main website link */}
+          <div className="mb-4">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-orange-600 transition"
+            >
+              <ArrowLeft size={14} />
+              <span>Back to Mr. Rideo Website</span>
+            </Link>
+          </div>
+
           {/* Brand heading */}
           <header className="text-center mb-5">
-            <h1 className="text-2xl  text-[#111827] tracking-[-0.03em] leading-[1.15] mb-1">
+            <h1 className="text-2xl font-bold text-[#111827] tracking-[-0.03em] leading-[1.15] mb-1">
               Admin Portal
             </h1>
             <p className="text-[13.5px] text-[#6B7280] leading-5 font-normal">
@@ -186,7 +200,7 @@ function App() {
             {/* Submit */}
             <button
               id="login-submit-btn"
-              className="w-full h-11 flex items-center justify-center gap-2 bg-gradient-to-r from-[#FB923C] to-[#F97316] text-white border-none rounded-xl font-sans text-[15px]  tracking-[-0.01em] cursor-pointer mt-1 transition-[transform,box-shadow,background] duration-200 hover:from-[#F97316] hover:to-[#EA580C] hover:-translate-y-0.5 active:translate-y-px active:scale-[0.99] active:duration-[80ms] disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
+              className="w-full h-11 flex items-center justify-center gap-2 bg-gradient-to-r from-[#FB923C] to-[#F97316] text-white border-none rounded-xl font-sans text-[15px] font-semibold tracking-[-0.01em] cursor-pointer mt-1 transition-[transform,box-shadow,background] duration-200 hover:from-[#F97316] hover:to-[#EA580C] hover:-translate-y-0.5 active:translate-y-px active:scale-[0.99] active:duration-[80ms] disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
               type="submit"
               disabled={isLoading}
               aria-busy={isLoading}
@@ -220,6 +234,31 @@ function App() {
         <Dashboard />
       </main>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Public Consumer Mobility & Compliance Website */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/terms" element={<LegalPage initialTab="terms" />} />
+        <Route path="/privacy" element={<LegalPage initialTab="privacy" />} />
+        <Route path="/refund-policy" element={<LegalPage initialTab="refund" />} />
+        <Route path="/cancellation-policy" element={<LegalPage initialTab="refund" />} />
+        <Route path="/cancellation" element={<LegalPage initialTab="refund" />} />
+        <Route path="/contact" element={<LegalPage initialTab="contact" />} />
+        <Route path="/pricing" element={<LegalPage initialTab="pricing" />} />
+
+        {/* Admin Dashboard & Management Portal */}
+        <Route path="/admin/*" element={<AdminPortal />} />
+        <Route path="/login" element={<Navigate to="/admin" replace />} />
+
+        {/* Fallback to Home */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 

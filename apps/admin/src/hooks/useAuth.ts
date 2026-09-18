@@ -13,7 +13,7 @@ interface User {
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
-  login: (credentials: { username: string; password: string }) => Promise<boolean>;
+  login: (credentials: { username: string; password: string }) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
 }
 
@@ -28,7 +28,7 @@ export function useAuth(): AuthState {
     }
   }, []);
 
-  const login = async (credentials: { username: string; password: string }): Promise<boolean> => {
+  const login = async (credentials: { username: string; password: string }): Promise<{ success: boolean; error?: string }> => {
     try {
       const apiBase = getApiBaseUrl();
       const response = await axios.post(`${apiBase}/auth/login`, credentials);
@@ -36,10 +36,19 @@ export function useAuth(): AuthState {
       localStorage.setItem('adminToken', token);
       setUser(user);
       setIsAuthenticated(true);
-      return true;
-    } catch (error) {
+      return { success: true };
+    } catch (error: any) {
       console.error('Login failed:', error);
-      return false;
+      const serverDetail = error.response?.data?.detail || error.response?.data?.error || error.response?.data?.message;
+      let errorMsg = serverDetail;
+      if (!errorMsg) {
+        if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
+          errorMsg = 'Network Error: Cannot connect to API server. Please check connection.';
+        } else {
+          errorMsg = 'Invalid credentials. Please check and try again.';
+        }
+      }
+      return { success: false, error: errorMsg };
     }
   };
 

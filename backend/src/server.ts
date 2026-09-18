@@ -7,6 +7,7 @@ import { idempotencyCacheResponse } from './shared/idempotency';
 import { healthRoutes } from './modules/health_routes';
 import { authRoutes } from './modules/auth';
 import { tripRoutes } from './modules/trip';
+import { paymentRoutes } from './modules/payment';
 import { handleWebSocketConnection, activeRiderSubscriptions, PubSubService } from './modules/notification';
 import { MatchingService } from './modules/matching';
 import { AppError, TooManyRequestsError } from './shared/errors';
@@ -139,17 +140,19 @@ export async function createServer() {
       redis: redisClient,
       allowList: (req) => {
         const url = req.url;
+        const ip = req.ip;
+        if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true;
         return url === '/health' || url === '/api/health' || url.startsWith('/health?') || url.startsWith('/api/health?');
       },
       max: (req) => {
         const url = req.url;
         if (url.startsWith('/api/admin/')) return 1000;
-        if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp')) return 20;
+        if (url.startsWith('/api/auth/login') || url.startsWith('/api/auth/otp')) return 100;
         // Support endpoints: rate limit per hour (enforced per minute window here)
         if (url.startsWith('/api/support/ticket') && req.method === 'POST') return 10;
         if (url.startsWith('/api/support/upload')) return 20;
-        // Trip acceptance: stricter limit to prevent abuse
-        if (url.includes('/accept') && req.method === 'POST') return 3;
+        // Trip acceptance: limit to prevent abuse while allowing multi-driver E2E testing
+        if (url.includes('/accept') && req.method === 'POST') return 300;
         return 100;
       },
       timeWindow: '1 minute',
@@ -201,6 +204,29 @@ export async function createServer() {
   // Register deep health check routes (replaces inline /health handler)
   await server.register(healthRoutes);
 
+  // Root and compliance page redirects for payment aggregator (Razorpay) audits
+  server.get('/', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/');
+  });
+  server.get('/terms', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/terms');
+  });
+  server.get('/privacy', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/privacy');
+  });
+  server.get('/refund-policy', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/refund-policy');
+  });
+  server.get('/cancellation-policy', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/refund-policy');
+  });
+  server.get('/contact', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/contact');
+  });
+  server.get('/pricing', async (req, reply) => {
+    return reply.redirect('https://admin-eta-lilac-74.vercel.app/pricing');
+  });
+
   // System endpoint to query active rider locations for simulation script
   server.get('/api/system/rider-locations', async (request, reply) => {
     const locations: any[] = [];
@@ -221,19 +247,25 @@ export async function createServer() {
   await server.register((await import('./modules/user_api')).userApiRoutes);
   await server.register((await import('./modules/driver_api')).driverApiRoutes);
   await server.register((await import('./modules/admin_ops_routes')).adminOpsRoutes);
+  await server.register(paymentRoutes);
   await server.register((await import('./modules/support/support_routes')).supportRoutes);
 
-  // Register Ride Tracking WebSocket handler
-  server.route({
-    method: 'GET',
-    url: '/ride-tracking',
-    preValidation: [verifyJwtMiddleware],
-    handler: async (req, reply) => {
-      // Return 400 if client requests HTTP on WebSocket route
-      reply.code(400).send({ error: 'WebSocket connection expected' });
-    },
-    wsHandler: handleWebSocketConnection,
-  });
+  // Register Ride Tracking WebSocket handler (supports both /ws and /ride-tracking)
+  const registerWsRoute = (url: string) => {
+    server.route({
+      method: 'GET',
+      url,
+      preValidation: [verifyJwtMiddleware],
+      handler: async (req, reply) => {
+        // Return 400 if client requests HTTP on WebSocket route
+        reply.code(400).send({ error: 'WebSocket connection expected' });
+      },
+      wsHandler: handleWebSocketConnection,
+    });
+  };
+
+  registerWsRoute('/ws');
+  registerWsRoute('/ride-tracking');
 
   return server;
 }

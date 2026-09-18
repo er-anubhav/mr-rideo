@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { getApiBaseUrl } from '../utils/apiBase';
 import {
@@ -47,24 +47,36 @@ export function UserManagement() {
   const [error, setError] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
 
-  const token = localStorage.getItem('adminToken') || '';
-  const authHeader = useMemo(() => ({ headers: { Authorization: `Bearer ${token}` } }), [token]);
+  const getAuthToken = () =>
+    localStorage.getItem('adminToken') ||
+    localStorage.getItem('admin_token') ||
+    sessionStorage.getItem('adminToken') ||
+    sessionStorage.getItem('admin_token') ||
+    '';
+
+  const getAuthHeader = () => ({
+    headers: { Authorization: `Bearer ${getAuthToken()}` },
+  });
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
     console.log('[UserManagement] Fetching users list...');
     try {
-      const res = await axios.get<{ status: string; users: ManagedUser[] }>(`${getBase()}/admin/users`, authHeader);
+      const res = await axios.get<{ status: string; users: ManagedUser[] }>(`${getBase()}/admin/users`, getAuthHeader());
       console.log(`[UserManagement] Loaded ${res.data.users?.length || 0} users successfully`);
       setUsers(res.data.users || []);
     } catch (err: any) {
       console.error('[UserManagement] Error fetching users:', err.response?.data || err.message);
-      setError(err.response?.data?.error || err.message);
+      if (err.response?.status === 401) {
+        setError('401 Unauthorized: Admin session token is missing or expired. Please re-login to Admin Panel.');
+      } else {
+        setError(err.response?.data?.error || err.message);
+      }
     }
     setLoading(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authHeader]);
+  }, []);
 
   useEffect(() => {
     fetchUsers();
@@ -134,7 +146,7 @@ export function UserManagement() {
           ? `${getBase()}/admin/users/${user.id}/suspend`
           : `${getBase()}/admin/users/${user.id}/activate`;
 
-      const res = await axios.post(endpoint, {}, authHeader);
+      const res = await axios.post(endpoint, {}, getAuthHeader());
       console.log(`[UserManagement] User ${user.id} ${actionName} success:`, res.data);
       await fetchUsers();
     } catch (err: any) {
@@ -148,7 +160,7 @@ export function UserManagement() {
     setActionLoading(user.id);
     console.log(`[UserManagement] Changing role for user ${user.id} to ${newRole}`);
     try {
-      const res = await axios.post(`${getBase()}/admin/users/${user.id}/role`, { role: newRole }, authHeader);
+      const res = await axios.post(`${getBase()}/admin/users/${user.id}/role`, { role: newRole }, getAuthHeader());
       console.log(`[UserManagement] Role change success for ${user.id}:`, res.data);
       await fetchUsers();
     } catch (err: any) {
@@ -182,18 +194,18 @@ export function UserManagement() {
     });
     try {
       if (confirmModal.type === 'single-delete' && confirmModal.targetUser) {
-        const res = await axios.delete(`${getBase()}/admin/users/${confirmModal.targetUser.id}`, authHeader);
+        const res = await axios.delete(`${getBase()}/admin/users/${confirmModal.targetUser.id}`, getAuthHeader());
         console.log('[UserManagement] Single delete success:', res.data);
         setSelectedIds((prev) => prev.filter((i) => i !== confirmModal.targetUser!.id));
       } else if (confirmModal.type === 'bulk-delete') {
-        const res = await axios.post(`${getBase()}/admin/users/bulk-delete`, { userIds: safeSelectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-delete`, { userIds: safeSelectedIds }, getAuthHeader());
         console.log('[UserManagement] Bulk delete success:', res.data);
         setSelectedIds([]);
       } else if (confirmModal.type === 'bulk-activate') {
-        const res = await axios.post(`${getBase()}/admin/users/bulk-activate`, { userIds: safeSelectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-activate`, { userIds: safeSelectedIds }, getAuthHeader());
         console.log('[UserManagement] Bulk activate success:', res.data);
       } else if (confirmModal.type === 'bulk-suspend') {
-        const res = await axios.post(`${getBase()}/admin/users/bulk-suspend`, { userIds: safeSelectedIds }, authHeader);
+        const res = await axios.post(`${getBase()}/admin/users/bulk-suspend`, { userIds: safeSelectedIds }, getAuthHeader());
         console.log('[UserManagement] Bulk suspend success:', res.data);
       }
       setConfirmModal(null);
