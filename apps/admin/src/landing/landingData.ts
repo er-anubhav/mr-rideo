@@ -16,7 +16,7 @@ export const COMPANY_INFO = {
   cin: 'U72900UP2023PTC187421',
   supportEmail: 'mr.rideo.india@gmail.com',
   grievanceEmail: 'mr.rideo.india@gmail.com',
-  phone: '+91 80129 08107',
+  phone: '+91 98731 60572',
   hours: '24 hours a day, 7 days a week',
   address: {
     line1: 'Door to Destination Technologies Private Limited',
@@ -298,7 +298,7 @@ export const CONTACT_POLICY: PolicySection = {
       heading: '2. Customer Helpline & Email',
       paragraphs: [
         'Customer Support Email: mr.rideo.india@gmail.com',
-        'Customer Helpline: +91 80129 08107',
+        'Customer Helpline: +91 98731 60572',
         'Operating Hours: 24 hours a day, 7 days a week, 365 days a year',
         'In-App Support: Available directly from the "Help & Support" menu in the Mr. Rideo Rider and Driver mobile applications.',
       ],
