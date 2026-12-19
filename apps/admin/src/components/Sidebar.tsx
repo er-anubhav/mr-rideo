@@ -61,7 +61,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout }) => {
   };
 
   const handleNavClick = (section: string) => {
-    window.location.href = `/${section}`;
+    window.location.href = section === 'dashboard' ? '/admin' : `/admin/${section}`;
   };
 
   return (
@@ -90,7 +90,10 @@ const Sidebar: React.FC<SidebarProps> = ({ user, onLogout }) => {
             </span>
             {group.items.map((item) => {
               const Icon = item.icon;
-              const isActive = currentPath.includes(item.section) || (item.section === 'dashboard' && (currentPath === '/' || currentPath === ''));
+              const isActive =
+                item.section === 'dashboard'
+                  ? currentPath === '/admin' || currentPath === '/admin/' || currentPath === '/admin/dashboard'
+                  : currentPath.startsWith(`/admin/${item.section}`);
               return (
                 <button
                   key={item.section}
